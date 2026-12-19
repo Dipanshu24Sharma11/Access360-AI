@@ -1,33 +1,42 @@
 # Access360 AI
 
-**AI-powered accessibility assistant** for the ATLAS Hackathon (TC3 – Accessible Everything).
+**An Android accessibility assistant prototype** for the ATLAS Hackathon — TC3: Accessible Everything.
 
-Team:
-- Dipanshu Sharma
-- Anshul Pathania
-- PM SHRI GMSSS BEHDALA
+Team: Dipanshu Sharma and Anshul Pathania  
+School: PM SHRI GMSSS BEHDALA  
+Languages: Hindi and English  
+Platform: Android
 
-## What this prototype includes
-- **Smart Text Scanner:** choose or capture an image and extract text on-device with Google ML Kit Text Recognition.
-- **Voice Reader:** read extracted or typed text aloud with Android Text-to-Speech.
-- **Object Labels:** identify common image labels on-device with ML Kit Image Labeling.
-- **Speech Captions:** use Android SpeechRecognizer to turn speech into text.
-- **Hindi / English interface:** switch the main interface language.
+## Features in this prototype
 
-## Build
-Open this repository in Android Studio (or GitHub Codespaces with an Android build environment), allow Gradle sync, then build the debug APK:
-```bash
-gradle assembleDebug
-```
-The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
+- **Live camera scene labels:** uses the rear camera and on-device ML Kit image labelling while assistance is active.
+- **Camera-view position cues:** when ML Kit supplies a bounding box, describes whether a label appears on the left, centre, or right of the camera image. This is image position only, not measured distance or walking direction.
+- **Live text reading:** periodically runs OCR on camera frames and speaks newly detected text.
+- **Photo text reader:** select a saved image and extract printed text.
+- **Voice output:** Android Text-to-Speech in Hindi or English, subject to installed voice data.
+- **Voice commands:** start/stop assistance, repeat the last description, and switch language.
+- **No account required:** the app opens directly.
 
-## Requirements and limitations
-- Android 6.0 (API 23) or newer.
-- OCR and image labeling use on-device ML Kit models; the first model download may require internet.
-- Speech recognition is provided by the Android device's speech service and may require internet or an installed speech service.
-- Hindi Text-to-Speech depends on Hindi voice data being installed on the device.
-- Object labels can be incorrect. Do not rely on them for navigation, road safety, medicine, emergencies, or other safety-critical decisions.
-- This is a hackathon prototype, not a certified assistive or medical device.
+## Build the debug APK
 
-## Privacy
-The app does not require an account or ask for a login. Images are processed locally by the app's ML Kit tasks; speech recognition is handled by the device's configured Android speech service. Review that service's privacy terms before use.
+The repository includes a GitHub Actions workflow. Open the Actions tab and select the latest Build Access360 AI APK run. When it succeeds, download the artifact named Access360-AI-debug-apk. The APK is inside that artifact.
+
+You can also build with Android Studio: open this repository as an Android project, install Android SDK Platform 35 and Build Tools 35, use JDK 17 and Gradle 8.9, then run `gradle assembleDebug`.
+
+## Important safety limits
+
+This is an experimental scene-description aid, **not a mobility device**. It does not reliably detect stairs, drop-offs, holes, transparent obstacles, fast-moving traffic, obstacle distance, or whether a route is safe. It must not be used to decide when or where to cross a road or to navigate independently. Continue using a white cane, guide dog, trained mobility techniques, and human assistance where appropriate.
+
+Image labels and OCR can be wrong, delayed, or unavailable in poor lighting. A left/centre/right cue refers only to the camera image, not the user's physical position. Do not rely on this app for emergency, medical, traffic, or other safety-critical decisions. This prototype requires supervised testing with people who have relevant accessibility expertise before any real-world mobility use.
+
+## Privacy and device behaviour
+
+- Camera processing uses on-device ML Kit tasks in this prototype.
+- The camera is active only after the user starts assistance and is stopped when the app leaves the foreground.
+- Speech commands use the Android speech-recognition service, which may send audio to a service provider depending on device settings.
+- Hindi speech output requires a Hindi Text-to-Speech voice installed on the phone.
+- Initial ML Kit model downloads may require internet access.
+
+## Project status
+
+Prototype source code is in development. A successful automated build and hands-on device testing are required before calling this release ready.
