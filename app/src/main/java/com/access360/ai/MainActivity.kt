@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
@@ -44,6 +45,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var isHindi = false
     private var lastSpokenLabel = ""
     private var lastSpokenAt = 0L
+    private var lastOcrAt = 0L
+    private var lastOcrText = ""
     private var latestDescription = ""
     private val cameraExecutor = Executors.newSingleThreadExecutor()
     private val processingFrame = AtomicBoolean(false)
@@ -245,22 +248,49 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             proxy.close()
             return
         }
+
         val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
         val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+        val now = SystemClock.elapsedRealtime()
+        val shouldReadText = now - lastOcrAt >= 2800L
+        if (shouldReadText) lastOcrAt = now
+
+        // Run scene labelling continuously and OCR at a slower interval to reduce heat and battery use.
+        val pendingTasks = AtomicInteger(if (shouldReadText) 2 else 1)
+        var recognizer: com.google.mlkit.vision.text.TextRecognizer? = null
+        fun finishFrame() {
+            if (pendingTasks.decrementAndGet() == 0) {
+                labeler.close()
+                recognizer?.close()
+                proxy.close()
+                processingFrame.set(false)
+            }
+        }
+
         labeler.process(input)
             .addOnSuccessListener { labels ->
                 val best = labels
-                    .filter { it.confidence >= 0.68f }
+                    .filter { it.confidence >= 0.70f }
                     .maxByOrNull { it.confidence }
                 if (best != null) {
-                    val now = System.currentTimeMillis()
+                    val nowMs = System.currentTimeMillis()
                     val label = best.text
-                    if (label != lastSpokenLabel || now - lastSpokenAt > 6500L) {
+                    if (label != lastSpokenLabel || nowMs - lastSpokenAt > 8000L) {
                         lastSpokenLabel = label
-                        lastSpokenAt = now
+                        lastSpokenAt = nowMs
+                        val box = best.boundingBox
+                        val position = if (box != null) {
+                            val center = box.centerX().toFloat() / input.width.toFloat()
+                            when {
+                                center < 0.36f -> if (isHindi) "कैमरे के बाईं ओर" else "on the left side of the camera view"
+                                center > 0.64f -> if (isHindi) "कैमरे के दाईं ओर" else "on the right side of the camera view"
+                                else -> if (isHindi) "कैमरे के बीच में" else "near the centre of the camera view"
+                            }
+                        } else ""
                         val description = if (isHindi)
-                            "कैमरे में संभवतः ${label} दिखाई दे रहा है। यह पहचान गलत हो सकती है।"
-                        else "Possible ${label} visible in the camera view. This identification may be wrong."
+                            "संभावित वस्तु: ${label}। ${position}। यह पहचान गलत हो सकती है।"
+                        else
+                            "Possible object: ${label}, ${position}. This identification may be wrong."
                         runOnUiThread {
                             latestDescription = description
                             descriptionView.text = description
@@ -269,11 +299,29 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }
             }
-            .addOnCompleteListener {
-                labeler.close()
-                proxy.close()
-                processingFrame.set(false)
-            }
+            .addOnCompleteListener { finishFrame() }
+
+        if (shouldReadText) {
+            recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            recognizer!!.process(input)
+                .addOnSuccessListener { result ->
+                    val recognized = result.text.trim().replace(Regex("\\s+"), " ")
+                    if (recognized.length >= 3 && recognized != lastOcrText) {
+                        lastOcrText = recognized
+                        val shortText = recognized.take(110)
+                        val spoken = if (isHindi)
+                            "कैमरे में लिखा टेक्स्ट: ${shortText}"
+                        else
+                            "Text seen by the camera: ${shortText}"
+                        runOnUiThread {
+                            latestDescription = spoken
+                            descriptionView.text = spoken
+                            if (isAssistanceRunning) speak(spoken)
+                        }
+                    }
+                }
+                .addOnCompleteListener { finishFrame() }
+        }
     }
 
     private fun stopLiveCamera() {
