@@ -1,63 +1,97 @@
 package com.access360.ai
 
-import android.app.Activity
+import android.Manifest
 import android.content.Intent
-import android.graphics.Bitmap
+import android.content.pm.PackageManager
 import android.os.Bundle
-import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
-import android.view.ViewGroup
+import android.view.View
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.core.ImageProxy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
-class MainActivity : Activity(), TextToSpeech.OnInitListener {
+/**
+ * Access360 AI is an assistive scene-description prototype.
+ * It is NOT a mobility aid and must never be used as a replacement for a white cane,
+ * guide dog, human assistance, or established mobility training.
+ */
+class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
-    private var speechRecognizer: SpeechRecognizer? = null
-    private var extractedText = ""
-    private var hindi = false
-    private lateinit var output: TextView
-    private lateinit var title: TextView
-    private lateinit var scanButton: Button
-    private lateinit var readButton: Button
-    private lateinit var labelButton: Button
-    private lateinit var speechButton: Button
+    private var cameraProvider: ProcessCameraProvider? = null
+    private var isAssistanceRunning = false
+    private var isHindi = false
+    private var lastSpokenLabel = ""
+    private var lastSpokenAt = 0L
+    private var latestDescription = ""
+    private val cameraExecutor = Executors.newSingleThreadExecutor()
+    private val processingFrame = AtomicBoolean(false)
+    private lateinit var previewView: PreviewView
+    private lateinit var statusView: TextView
+    private lateinit var descriptionView: TextView
+    private lateinit var startButton: Button
     private lateinit var languageButton: Button
+
+    private val cameraPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startLiveCamera()
+        else announce(if (isHindi) "कैमरा अनुमति नहीं मिली। लाइव सहायता शुरू नहीं हो सकती।" else "Camera permission was denied. Live assistance cannot start.")
+    }
 
     private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             try {
                 val image = InputImage.fromFilePath(this, uri)
-                recognizeText(image)
-                recognizeLabels(image)
-            } catch (e: Exception) {
-                showMessage(if (hindi) "चित्र नहीं खुल पाया।" else "Could not open image.")
+                statusView.text = if (isHindi) "चित्र का टेक्स्ट पढ़ रहे हैं…" else "Reading image text…"
+                TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(image)
+                    .addOnSuccessListener { result ->
+                        val text = result.text
+                        descriptionView.text = if (text.isBlank())
+                            (if (isHindi) "कोई टेक्स्ट नहीं मिला।" else "No text found.")
+                        else text
+                        latestDescription = text
+                        if (text.isNotBlank()) speak(text)
+                        statusView.text = if (isHindi) "टेक्स्ट स्कैन पूरा हुआ" else "Text scan complete"
+                    }
+                    .addOnFailureListener { showMessage(if (isHindi) "टेक्स्ट नहीं पढ़ पाए।" else "Could not read the text.") }
+            } catch (_: Exception) {
+                showMessage(if (isHindi) "चित्र नहीं खुल पाया।" else "Could not open image.")
             }
         }
     }
 
-    private val cameraCapture = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        if (bitmap != null) {
-            val image = InputImage.fromBitmap(bitmap, 0)
-            recognizeText(image)
-            recognizeLabels(image)
-        }
+    private val voiceCommand = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (spoken != null) handleVoiceCommand(spoken.lowercase(Locale.ROOT))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         tts = TextToSpeech(this, this)
         buildScreen()
     }
@@ -66,141 +100,225 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val scroll = ScrollView(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 28, 24, 28)
-            setBackgroundColor(0xFFF4F7FC.toInt())
+            setPadding(20, 22, 20, 24)
+            setBackgroundColor(0xFFF3F6FB.toInt())
         }
-        title = TextView(this).apply {
-            textSize = 30f
-            setTextColor(0xFF123A70.toInt())
-            gravity = Gravity.CENTER
+        val title = TextView(this).apply {
             text = "Access360 AI"
+            textSize = 29f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF123A70.toInt())
+            contentDescription = "Access360 AI accessibility assistant"
         }
         val subtitle = TextView(this).apply {
-            textSize = 15f
+            text = if (isHindi) "लाइव दृश्य और आवाज़ सहायक" else "Live scene and voice assistant"
+            textSize = 16f
             gravity = Gravity.CENTER
-            setTextColor(0xFF52657D.toInt())
-            text = "Accessibility assistant • सहायक ऐप"
+            setTextColor(0xFF40536B.toInt())
         }
-        output = TextView(this).apply {
-            textSize = 17f
-            setTextColor(0xFF18283D.toInt())
-            setPadding(16, 20, 16, 20)
+        previewView = PreviewView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 280
+            )
+            contentDescription = if (isHindi) "लाइव कैमरा दृश्य" else "Live camera preview"
+        }
+        statusView = TextView(this).apply {
+            textSize = 16f
+            setTextColor(0xFF174A83.toInt())
+            text = if (isHindi) "कैमरा बंद है" else "Camera is off"
+            setPadding(4, 12, 4, 8)
+            liveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        descriptionView = TextView(this).apply {
+            textSize = 18f
+            setTextColor(0xFF17283D.toInt())
+            setPadding(16, 18, 16, 18)
             setBackgroundColor(0xFFFFFFFF.toInt())
-            text = getWelcome()
+            text = welcomeText()
+            liveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        languageButton = makeButton("हिंदी / English") { hindi = !hindi; refreshLabels() }
-        scanButton = makeButton("Scan text / टेक्स्ट स्कैन") { imagePicker.launch("image/*") }
-        val cameraButton = makeButton("Use camera / कैमरा") { cameraCapture.launch(null) }
-        readButton = makeButton("Read aloud / बोलकर सुनें") { readText() }
-        labelButton = makeButton("Describe image / चित्र पहचानें") { imagePicker.launch("image/*") }
-        speechButton = makeButton("Speech captions / आवाज़ से लिखें") { startSpeechRecognition() }
+        startButton = button(if (isHindi) "सहायता शुरू करें" else "Start assistance") {
+            if (isAssistanceRunning) stopLiveCamera() else requestCameraAndStart()
+        }
+        val readButton = button(if (isHindi) "चित्र से टेक्स्ट पढ़ें" else "Read text from an image") {
+            imagePicker.launch("image/*")
+        }
+        val repeatButton = button(if (isHindi) "आखिरी निर्देश दोहराएँ" else "Repeat last description") {
+            if (latestDescription.isNotBlank()) speak(latestDescription)
+            else speak(if (isHindi) "अभी कोई विवरण उपलब्ध नहीं है।" else "No description is available yet.")
+        }
+        val commandButton = button(if (isHindi) "आवाज़ से कमांड दें" else "Give a voice command") {
+            listenForCommand()
+        }
+        languageButton = button("हिंदी / English") {
+            isHindi = !isHindi
+            refreshLanguage()
+        }
 
-        listOf(title, subtitle, languageButton, scanButton, cameraButton, readButton,
-            labelButton, speechButton, output).forEach { view ->
-            root.addView(view, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                if (view is Button) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 14 })
-        }
+        root.addView(title)
+        root.addView(subtitle)
+        root.addView(previewView)
+        root.addView(statusView)
+        root.addView(startButton)
+        root.addView(readButton)
+        root.addView(repeatButton)
+        root.addView(commandButton)
+        root.addView(languageButton)
+        root.addView(descriptionView)
         scroll.addView(root)
         setContentView(scroll)
     }
 
-    private fun makeButton(label: String, action: () -> Unit): Button =
+    private fun button(label: String, action: () -> Unit) =
         Button(this).apply {
             text = label
             textSize = 16f
             setOnClickListener { action() }
         }
 
-    private fun getWelcome() = if (hindi)
-        "Access360 AI में आपका स्वागत है। कोई विकल्प चुनें।"
-    else "Welcome to Access360 AI. Choose a feature to get started."
+    private fun welcomeText() = if (isHindi)
+        "सुरक्षित उपयोग: यह ऐप केवल दृश्य का सामान्य वर्णन करता है। रास्ता सुरक्षित है या नहीं, यह नहीं बता सकता। चलने के लिए अपनी सफेद छड़ी या प्रशिक्षित सहायता का उपयोग जारी रखें।"
+    else
+        "Safety first: This app gives general scene descriptions only. It cannot confirm that a path is safe. Keep using your white cane, guide dog or trained mobility support."
 
-    private fun refreshLabels() {
-        scanButton.text = if (hindi) "टेक्स्ट स्कैन करें" else "Scan text"
-        readButton.text = if (hindi) "आवाज़ में पढ़ें" else "Read aloud"
-        labelButton.text = if (hindi) "चित्र के ऑब्जेक्ट पहचानें" else "Identify image objects"
-        speechButton.text = if (hindi) "आवाज़ को टेक्स्ट में बदलें" else "Speech to text"
-        output.text = if (extractedText.isBlank()) getWelcome() else extractedText
+    private fun refreshLanguage() {
+        startButton.text = if (isAssistanceRunning) {
+            if (isHindi) "सहायता बंद करें" else "Stop assistance"
+        } else {
+            if (isHindi) "सहायता शुरू करें" else "Start assistance"
+        }
+        descriptionView.text = welcomeText()
+        statusView.text = if (isAssistanceRunning)
+            (if (isHindi) "लाइव कैमरा चालू है" else "Live camera is on")
+        else (if (isHindi) "कैमरा बंद है" else "Camera is off")
     }
 
-    private fun recognizeText(image: InputImage) {
-        output.text = if (hindi) "टेक्स्ट पढ़ा जा रहा है…" else "Scanning text…"
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(image)
-            .addOnSuccessListener { result ->
-                extractedText = result.text
-                output.text = if (extractedText.isBlank())
-                    (if (hindi) "कोई टेक्स्ट नहीं मिला।" else "No text found.")
-                else extractedText
-            }
-            .addOnFailureListener {
-                showMessage(if (hindi) "टेक्स्ट स्कैन नहीं हुआ।" else "Text scan failed.")
-            }
+    private fun requestCameraAndStart() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startLiveCamera()
+        } else {
+            cameraPermission.launch(Manifest.permission.CAMERA)
+        }
     }
 
-    private fun recognizeLabels(image: InputImage) {
-        val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
-        labeler.process(image)
-            .addOnSuccessListener { labels ->
-                if (labels.isNotEmpty()) {
-                    val summary = labels.take(6).joinToString("\n") {
-                        "• ${it.text} (${(it.confidence * 100).toInt()}%)"
-                    }
-                    output.append("\n\n" + (if (hindi) "संभावित पहचान:" else "Possible image labels:") + "\n" + summary)
+    private fun startLiveCamera() {
+        if (isAssistanceRunning) return
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            try {
+                cameraProvider = future.get()
+                val preview = Preview.Builder().build().also {
+                    it.setSurfaceProvider(previewView.surfaceProvider)
                 }
-                labeler.close()
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                analysis.setAnalyzer(cameraExecutor) { proxy -> analyzeFrame(proxy) }
+                cameraProvider?.unbindAll()
+                cameraProvider?.bindToLifecycle(
+                    this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis
+                )
+                isAssistanceRunning = true
+                startButton.text = if (isHindi) "सहायता बंद करें" else "Stop assistance"
+                statusView.text = if (isHindi) "लाइव कैमरा चालू है" else "Live camera is on"
+                speak(if (isHindi)
+                    "लाइव दृश्य विवरण शुरू है। याद रखें, यह सुरक्षित रास्ते की गारंटी नहीं देता। अपनी सफेद छड़ी का उपयोग जारी रखें।"
+                else
+                    "Live scene descriptions are on. This does not guarantee a safe path. Continue using your white cane.")
+            } catch (_: Exception) {
+                isAssistanceRunning = false
+                showMessage(if (isHindi) "कैमरा शुरू नहीं हो पाया।" else "Could not start the camera.")
             }
-            .addOnFailureListener { labeler.close() }
+        }, ContextCompat.getMainExecutor(this))
     }
 
-    private fun readText() {
-        val text = if (extractedText.isNotBlank()) extractedText else output.text.toString()
-        if (text.isBlank()) {
-            showMessage(if (hindi) "पहले टेक्स्ट स्कैन करें।" else "Scan some text first.")
+    private fun analyzeFrame(proxy: ImageProxy) {
+        val mediaImage = proxy.image
+        if (mediaImage == null || !processingFrame.compareAndSet(false, true)) {
+            proxy.close()
             return
         }
-        val locale = if (hindi) Locale("hi", "IN") else Locale.US
+        val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
+        val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+        labeler.process(input)
+            .addOnSuccessListener { labels ->
+                val best = labels
+                    .filter { it.confidence >= 0.68f }
+                    .maxByOrNull { it.confidence }
+                if (best != null) {
+                    val now = System.currentTimeMillis()
+                    val label = best.text
+                    if (label != lastSpokenLabel || now - lastSpokenAt > 6500L) {
+                        lastSpokenLabel = label
+                        lastSpokenAt = now
+                        val description = if (isHindi)
+                            "कैमरे में संभवतः ${label} दिखाई दे रहा है। यह पहचान गलत हो सकती है।"
+                        else "Possible ${label} visible in the camera view. This identification may be wrong."
+                        runOnUiThread {
+                            latestDescription = description
+                            descriptionView.text = description
+                            if (isAssistanceRunning) speak(description)
+                        }
+                    }
+                }
+            }
+            .addOnCompleteListener {
+                labeler.close()
+                proxy.close()
+                processingFrame.set(false)
+            }
+    }
+
+    private fun stopLiveCamera() {
+        cameraProvider?.unbindAll()
+        isAssistanceRunning = false
+        startButton.text = if (isHindi) "सहायता शुरू करें" else "Start assistance"
+        statusView.text = if (isHindi) "कैमरा बंद है" else "Camera is off"
+        speak(if (isHindi) "लाइव सहायता बंद है।" else "Live assistance is off.")
+    }
+
+    private fun speak(text: String) {
+        val locale = if (isHindi) Locale("hi", "IN") else Locale.US
         val result = tts?.setLanguage(locale)
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-            showMessage(if (hindi) "इस भाषा की आवाज़ डिवाइस में उपलब्ध नहीं है।" else "This voice is not installed on your device.")
+            showMessage(if (isHindi) "इस भाषा की आवाज़ इंस्टॉल नहीं है।" else "The selected voice is not installed.")
             return
         }
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "access360-read")
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "access360-guidance")
     }
 
-    private fun startSpeechRecognition() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            showMessage(if (hindi) "इस डिवाइस पर स्पीच रिकग्निशन उपलब्ध नहीं है।" else "Speech recognition is unavailable on this device.")
-            return
-        }
+    private fun listenForCommand() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (hindi) "hi-IN" else "en-IN")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, if (hindi) "अब बोलें" else "Speak now")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (isHindi) "hi-IN" else "en-IN")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, if (isHindi) "कमांड बोलें" else "Say a command")
         }
-        speechRecognizer?.destroy()
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
-            recognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onError(error: Int) {
-                    showMessage(if (hindi) "आवाज़ पहचान नहीं पाए। दोबारा कोशिश करें।" else "Could not recognize speech. Please try again.")
-                }
-                override fun onResults(results: Bundle?) {
-                    val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    if (!words.isNullOrEmpty()) {
-                        extractedText = words[0]
-                        output.text = extractedText
-                    }
-                }
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-            recognizer.startListening(intent)
+        try {
+            voiceCommand.launch(intent)
+        } catch (_: Exception) {
+            showMessage(if (isHindi) "आवाज़ पहचान सेवा उपलब्ध नहीं है।" else "Speech recognition service is unavailable.")
+        }
+    }
+
+    private fun handleVoiceCommand(command: String) {
+        when {
+            command.contains("stop") || command.contains("बंद") -> stopLiveCamera()
+            command.contains("start") || command.contains("शुरू") -> requestCameraAndStart()
+            command.contains("repeat") || command.contains("दोहर") -> {
+                if (latestDescription.isNotBlank()) speak(latestDescription)
+            }
+            command.contains("read") || command.contains("text") || command.contains("पढ़") -> imagePicker.launch("image/*")
+            command.contains("hindi") || command.contains("हिंदी") -> {
+                isHindi = true
+                refreshLanguage()
+                speak("हिंदी भाषा चुनी गई है।")
+            }
+            command.contains("english") || command.contains("अंग्रेज़ी") -> {
+                isHindi = false
+                refreshLanguage()
+                speak("English selected.")
+            }
+            else -> speak(if (isHindi) "कमांड समझ नहीं आई।" else "I did not understand that command.")
         }
     }
 
@@ -208,13 +326,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     override fun onInit(status: Int) {
-        if (status != TextToSpeech.SUCCESS) {
-            showMessage("Text-to-Speech could not start.")
+        if (status == TextToSpeech.SUCCESS) {
+            tts?.language = Locale.US
         }
     }
 
+    override fun onPause() {
+        // Camera is deliberately stopped when the app leaves the foreground.
+        if (isAssistanceRunning) stopLiveCamera()
+        super.onPause()
+    }
+
     override fun onDestroy() {
-        speechRecognizer?.destroy()
+        cameraProvider?.unbindAll()
+        cameraExecutor.shutdown()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
