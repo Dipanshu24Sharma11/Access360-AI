@@ -60,6 +60,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         else announce(if (isHindi) "कैमरा अनुमति नहीं मिली। लाइव सहायता शुरू नहीं हो सकती।" else "Camera permission was denied. Live assistance cannot start.")
     }
 
+    private val microphonePermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchVoiceCommand()
+        else showMessage(if (isHindi) "माइक्रोफोन अनुमति नहीं मिली।" else "Microphone permission was denied.")
+    }
+
     private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             try {
@@ -127,7 +134,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             setTextColor(0xFF174A83.toInt())
             text = if (isHindi) "कैमरा बंद है" else "Camera is off"
             setPadding(4, 12, 4, 8)
-            liveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         descriptionView = TextView(this).apply {
             textSize = 18f
@@ -288,6 +295,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun listenForCommand() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        launchVoiceCommand()
+    }
+
+    private fun launchVoiceCommand() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (isHindi) "hi-IN" else "en-IN")
