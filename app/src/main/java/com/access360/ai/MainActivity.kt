@@ -14,6 +14,12 @@ import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.app.TimePickerDialog
+import android.content.Context
+import android.app.AlertDialog
+import android.widget.EditText
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -221,6 +227,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val qrButton = button(if (isHindi) "QR / बारकोड पढ़ें" else "Read QR / barcode") {
             qrPicker.launch("image/*")
         }
+        val medicationButton = button(if (isHindi) "दवा का रिमाइंडर सेट करें" else "Set medication reminder") {
+            showMedicationReminderDialog()
+        }
 
         root.addView(title)
         root.addView(subtitle)
@@ -234,9 +243,52 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         root.addView(captionsButton)
         root.addView(captionsView)
         root.addView(qrButton)
+        root.addView(medicationButton)
         root.addView(descriptionView)
         scroll.addView(root)
         setContentView(scroll)
+    }
+
+    private fun showMedicationReminderDialog() {
+        val input = EditText(this).apply {
+            hint = if (isHindi) "दवा का नाम" else "Medication name"
+            contentDescription = hint
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (isHindi) "दवा का रिमाइंडर" else "Medication reminder")
+            .setMessage(if (isHindi) "दवा का नाम लिखें। ऐप दवा या खुराक prescribe नहीं करता।" else "Enter the medication name. The app does not prescribe medicines or doses.")
+            .setView(input)
+            .setNegativeButton(if (isHindi) "रद्द करें" else "Cancel", null)
+            .setPositiveButton(if (isHindi) "समय चुनें" else "Choose time") { _, _ ->
+                val medicine = input.text.toString().trim()
+                if (medicine.isBlank()) {
+                    speak(if (isHindi) "पहले दवा का नाम लिखें।" else "Enter a medication name first.")
+                } else {
+                    val now = java.util.Calendar.getInstance()
+                    TimePickerDialog(this, { _, hour, minute ->
+                        scheduleMedicationReminder(medicine, hour, minute)
+                    }, now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE), false).show()
+                }
+            }.show()
+    }
+
+    private fun scheduleMedicationReminder(name: String, hour: Int, minute: Int) {
+        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val requestCode = (name + hour + minute).hashCode()
+        val intent = Intent(this, MedicationReminderReceiver::class.java).apply {
+            putExtra(MedicationReminderReceiver.EXTRA_MEDICATION_NAME, name)
+        }
+        val pending = PendingIntent.getBroadcast(this, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val first = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, hour)
+            set(java.util.Calendar.MINUTE, minute)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
+        }
+        alarmManager.setInexactRepeating(AlarmManager.RTC_WAKEUP, first.timeInMillis, AlarmManager.INTERVAL_DAY, pending)
+        val time = String.format(java.util.Locale.getDefault(), "%02d:%02d", hour, minute)
+        speak(if (isHindi) "$name के लिए रोज़ $time बजे रिमाइंडर सेट किया गया।" else "A daily reminder for $name is set at $time.")
     }
 
     private fun button(label: String, action: () -> Unit) =
