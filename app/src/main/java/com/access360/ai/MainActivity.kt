@@ -771,8 +771,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     .replace("गूगल सर्च", "").replace("सर्च करो", "").trim()
                 openGoogleSearch(query)
             }
-            normalized.contains("screen") && (normalized.contains("read") || normalized.contains("reading")) ||
-                normalized.contains("स्क्रीन") && normalized.contains("पढ़") -> openScreenReaderSettings()
+            (normalized.contains("screen") && (normalized.contains("read") || normalized.contains("what is on")) ||
+                normalized.contains("स्क्रीन") && (normalized.contains("पढ़") || normalized.contains("क्या दिख"))) -> {
+                sendBroadcast(Intent(ScreenReaderService.ACTION_READ_SCREEN).setPackage(packageName))
+                speak(if (isHindi) "स्क्रीन की जानकारी पढ़ने का अनुरोध भेज दिया है।" else "Reading the current screen on request.")
+            }
+            normalized.contains("enable screen reader") || normalized.contains("स्क्रीन रीडर चालू") -> openScreenReaderSettings()
             normalized.contains("settings") || normalized.contains("सेटिंग") -> openSystemScreen(android.provider.Settings.ACTION_SETTINGS)
             normalized.contains("camera") || normalized.contains("कैमरा") -> openSystemScreen(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
             normalized.startsWith("open ") || normalized.contains(" खोलो") || normalized.contains(" खोल दो") || normalized.startsWith("खोलो ") -> {
