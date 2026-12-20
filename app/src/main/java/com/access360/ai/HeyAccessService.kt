@@ -33,8 +33,10 @@ class HeyAccessService : Service(), RecognitionListener {
     override fun onCreate() {
         super.onCreate()
         isRunning = true
-        val channel = NotificationChannel(CHANNEL_ID, "Hey Access", NotificationManager.IMPORTANCE_LOW)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(CHANNEL_ID, "Hey Access", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -70,7 +72,7 @@ class HeyAccessService : Service(), RecognitionListener {
     }
 
     private fun listenChunk() {
-        if (stopping || !::isRunning.isInitialized) return
+        if (stopping) return
         restarting = false
         val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
