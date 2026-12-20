@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var cameraProvider: ProcessCameraProvider? = null
     private var isAssistanceRunning = false
+    private var cameraStartPending = false
     private var isHindi = false
     private var lastSpokenLabel = ""
     private var lastSpokenAt = 0L
@@ -435,6 +436,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             if (isHindi) "सहायता शुरू करें" else "Start assistance"
         }
         descriptionView.text = welcomeText()
+        captionsButton.text = if (isCaptionsRunning) (if (isHindi) "लाइव कैप्शन बंद करें" else "Stop live captions") else (if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions")
+        chooseMaleVoice(false)
         statusView.text = if (isAssistanceRunning)
             (if (isHindi) "लाइव कैमरा चालू है" else "Live camera is on")
         else (if (isHindi) "कैमरा बंद है" else "Camera is off")
@@ -449,7 +452,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startLiveCamera() {
-        if (isAssistanceRunning) return
+        if (isAssistanceRunning || cameraStartPending) return
+        cameraStartPending = true
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             try {
@@ -465,7 +469,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 cameraProvider?.bindToLifecycle(
                     this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis
                 )
+                cameraStartPending = false
                 isAssistanceRunning = true
+                getSharedPreferences("access360_settings", MODE_PRIVATE).edit().putBoolean("auto_monitor_enabled", true).apply()
                 startButton.text = if (isHindi) "सहायता बंद करें" else "Stop assistance"
                 statusView.text = if (isHindi) "लाइव कैमरा चालू है" else "Live camera is on"
                 speak(if (isHindi)
@@ -473,6 +479,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 else
                     "Live scene descriptions are on. This does not guarantee a safe path. Continue using your white cane.")
             } catch (_: Exception) {
+                cameraStartPending = false
                 isAssistanceRunning = false
                 showMessage(if (isHindi) "कैमरा शुरू नहीं हो पाया।" else "Could not start the camera.")
             }
@@ -557,7 +564,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun stopLiveCamera() {
         cameraProvider?.unbindAll()
+        cameraStartPending = false
         isAssistanceRunning = false
+        getSharedPreferences("access360_settings", MODE_PRIVATE).edit().putBoolean("auto_monitor_enabled", false).apply()
         startButton.text = if (isHindi) "सहायता शुरू करें" else "Start assistance"
         statusView.text = if (isHindi) "कैमरा बंद है" else "Camera is off"
         speak(if (isHindi) "लाइव सहायता बंद है।" else "Live assistance is off.")
@@ -862,11 +871,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (!latest.isNullOrBlank()) captionsView.text = latest
         isCaptionsRunning = LiveCaptionService.isRunning
         captionsButton.text = if (isCaptionsRunning) (if (isHindi) "लाइव कैप्शन बंद करें" else "Stop live captions") else (if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions")
+        val autoMonitor = getSharedPreferences("access360_settings", MODE_PRIVATE).getBoolean("auto_monitor_enabled", false)
+        if (autoMonitor && !isAssistanceRunning && !cameraStartPending) requestCameraAndStart()
     }
 
     override fun onPause() {
         if (captionReceiverRegistered) { unregisterReceiver(captionReceiver); captionReceiverRegistered = false }
-        if (isAssistanceRunning) stopLiveCamera()
+        if (isAssistanceRunning) {
+            cameraProvider?.unbindAll()
+            isAssistanceRunning = false
+            statusView.text = if (isHindi) "ऐप पीछे होने पर कैमरा रुका है" else "Camera paused while app is in background"
+        }
         super.onPause()
     }
 
