@@ -47,7 +47,15 @@ class ScreenReaderService : AccessibilityService(), TextToSpeech.OnInitListener 
         collectReadableText(root, parts)
         val result = parts.distinct().joinToString(". ").take(2500)
         val output = if (result.isBlank()) "इस स्क्रीन पर पढ़ने योग्य जानकारी नहीं मिली।" else result
-        tts?.speak(output, TextToSpeech.QUEUE_FLUSH, null, "screen-on-demand")
+        val asksForCalculation = result.contains("?") ||
+            result.contains("solve", ignoreCase = true) ||
+            result.contains("calculate", ignoreCase = true) ||
+            result.contains("कितना") || result.contains("हल करो") || result.contains("गणना")
+        val calculation = if (asksForCalculation) QuestionSolver.solve(result) else null
+        val spokenOutput = if (calculation != null) {
+            "$output. एक संभावित गणितीय गणना: $calculation"
+        } else output
+        tts?.speak(spokenOutput, TextToSpeech.QUEUE_FLUSH, null, "screen-on-demand")
         root.recycle()
     }
 
