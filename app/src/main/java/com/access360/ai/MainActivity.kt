@@ -438,9 +438,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             }
                         } else ""
                         val description = if (isHindi)
-                            "संभावित वस्तु: ${label}। ${position}। यह पहचान गलत हो सकती है।"
+                            "संभावित वस्तु या रुकावट: ${label}। ${position}। दूरी और सुरक्षित रास्ते की पुष्टि नहीं हो सकती।"
                         else
-                            "Possible object: ${label}, ${position}. This identification may be wrong."
+                            "Possible object or obstacle: ${label}, ${position}. Distance and path safety are not verified."
                         runOnUiThread {
                             latestDescription = description
                             descriptionView.text = description
@@ -622,7 +622,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
             (normalized.contains("call") || normalized.contains("फोन") || normalized.contains("कॉल")) && numberMatch == null -> {
-                val contact = normalized.replace("call", "").replace("फोन करो", "").replace("कॉल करो", "").replace("को कॉल", "").replace("को फोन", "").replace("कॉल", "").replace("फोन", "").trim()
+                val contact = normalized.replace("call", "").replace("फोन करो", "").replace("कॉल करो", "").replace("को कॉल", "").replace("को फोन", "").replace("कॉल", "").replace("फोन", "").trim().removeSuffix(" को").trim()
                 if (contact.isNotBlank()) callContactByName(contact)
                 else speak(if (isHindi) "किस कॉन्टैक्ट को कॉल करना है, नाम बोलें।" else "Say the contact name you want to call.")
             }
