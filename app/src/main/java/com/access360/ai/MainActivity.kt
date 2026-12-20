@@ -198,8 +198,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         tts = TextToSpeech(this, this)
         buildScreen()
-        if (intent?.getBooleanExtra(HeyAccessService.EXTRA_WAKE_TRIGGERED, false) == true) {
-            Handler(Looper.getMainLooper()).postDelayed({ listenForCommand() }, 900)
+        handleWakeIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWakeIntent(intent)
+    }
+
+    private fun handleWakeIntent(source: Intent?) {
+        if (source?.getBooleanExtra(HeyAccessService.EXTRA_WAKE_TRIGGERED, false) == true) {
+            source.removeExtra(HeyAccessService.EXTRA_WAKE_TRIGGERED)
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (!isFinishing && !isDestroyed) listenForCommand()
+            }, 900)
         }
     }
 
