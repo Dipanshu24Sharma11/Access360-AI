@@ -617,7 +617,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 else speak(if (isHindi) "किस ऐप को खोलना है, उसका नाम बोलें।" else "Say the name of the app you want to open.")
             }
             (normalized.contains("stop") || normalized.contains("बंद")) && !(normalized.contains("caption") || normalized.contains("कैप्शन")) -> stopLiveCamera()
-            normalized.contains("start") || normalized.contains("शुरू") -> requestCameraAndStart()
+            (normalized.contains("start") || normalized.contains("शुरू")) && !(normalized.contains("caption") || normalized.contains("कैप्शन")) -> requestCameraAndStart()
             normalized.contains("scroll down") || normalized.contains("नीचे स्क्रॉल") || normalized.contains("नीचे करो") -> {
                 mainScrollView.smoothScrollBy(0, (mainScrollView.height * 0.75f).toInt().coerceAtLeast(300))
                 speak(if (isHindi) "नीचे स्क्रॉल कर दिया।" else "Scrolled down.")
