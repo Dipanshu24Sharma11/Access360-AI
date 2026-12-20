@@ -6,6 +6,10 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.SystemClock
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.RecognitionListener
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
@@ -28,6 +32,8 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -49,6 +55,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var lastOcrAt = 0L
     private var lastOcrText = ""
     private var latestDescription = ""
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var isCaptionsRunning = false
+    private val captionHandler = Handler(Looper.getMainLooper())
     private val cameraExecutor = Executors.newSingleThreadExecutor()
     private val processingFrame = AtomicBoolean(false)
     private lateinit var previewView: PreviewView
@@ -56,6 +65,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private lateinit var descriptionView: TextView
     private lateinit var startButton: Button
     private lateinit var languageButton: Button
+    private lateinit var captionsButton: Button
+    private lateinit var captionsView: TextView
 
     private val cameraPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -89,6 +100,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     .addOnFailureListener { showMessage(if (isHindi) "टेक्स्ट नहीं पढ़ पाए।" else "Could not read the text.") }
             } catch (_: Exception) {
                 showMessage(if (isHindi) "चित्र नहीं खुल पाया।" else "Could not open image.")
+            }
+        }
+    }
+
+
+    private val qrPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            try {
+                val image = InputImage.fromFilePath(this, uri)
+                BarcodeScanning.getClient().process(image)
+                    .addOnSuccessListener { codes ->
+                        val value = codes.firstOrNull()?.rawValue
+                        val message = if (value.isNullOrBlank())
+                            (if (isHindi) "कोई QR या बारकोड नहीं मिला।" else "No QR or barcode found.")
+                        else (if (isHindi) "कोड में यह जानकारी है: " else "Code contains: ") + value
+                        latestDescription = message
+                        descriptionView.text = message
+                        speak(message)
+                    }
+                    .addOnFailureListener { speak(if (isHindi) "कोड पढ़ा नहीं जा सका।" else "Could not read the code.") }
+            } catch (_: Exception) {
+                speak(if (isHindi) "चित्र नहीं खुल पाया।" else "Could not open image.")
             }
         }
     }
@@ -165,6 +198,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             isHindi = !isHindi
             refreshLanguage()
         }
+        captionsView = TextView(this).apply {
+            textSize = 22f
+            setTextColor(0xFF101820.toInt())
+            setPadding(16, 18, 16, 18)
+            setBackgroundColor(0xFFFFFFFF.toInt())
+            text = if (isHindi) "लाइव कैप्शन यहाँ दिखेंगे" else "Live captions will appear here"
+            contentDescription = if (isHindi) "लाइव कैप्शन" else "Live captions"
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        captionsButton = button(if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions") {
+            if (isCaptionsRunning) stopLiveCaptions() else startLiveCaptions()
+        }
+        val qrButton = button(if (isHindi) "QR / बारकोड पढ़ें" else "Read QR / barcode") {
+            qrPicker.launch("image/*")
+        }
 
         root.addView(title)
         root.addView(subtitle)
@@ -175,6 +223,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         root.addView(repeatButton)
         root.addView(commandButton)
         root.addView(languageButton)
+        root.addView(captionsButton)
+        root.addView(captionsView)
+        root.addView(qrButton)
         root.addView(descriptionView)
         scroll.addView(root)
         setContentView(scroll)
@@ -364,6 +415,70 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun startLiveCaptions() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            speak(if (isHindi) "इस फोन पर स्पीच रिकग्निशन उपलब्ध नहीं है।" else "Speech recognition is unavailable on this phone.")
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        isCaptionsRunning = true
+        captionsButton.text = if (isHindi) "लाइव कैप्शन बंद करें" else "Stop live captions"
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    statusView.text = if (isHindi) "कैप्शन सुन रहे हैं…" else "Listening for captions…"
+                }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { restartCaptionRecognition() }
+                override fun onError(error: Int) { restartCaptionRecognition() }
+                override fun onResults(results: Bundle?) {
+                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!text.isNullOrBlank()) runOnUiThread { captionsView.text = text }
+                    restartCaptionRecognition()
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!text.isNullOrBlank()) runOnUiThread { captionsView.text = text }
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+        }
+        listenForCaptionChunk()
+    }
+
+    private fun listenForCaptionChunk() {
+        if (!isCaptionsRunning) return
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (isHindi) "hi-IN" else "en-IN")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        try {
+            speechRecognizer?.startListening(intent)
+        } catch (_: Exception) {
+            stopLiveCaptions()
+        }
+    }
+
+    private fun restartCaptionRecognition() {
+        if (isCaptionsRunning) captionHandler.postDelayed({ listenForCaptionChunk() }, 350L)
+    }
+
+    private fun stopLiveCaptions() {
+        isCaptionsRunning = false
+        captionHandler.removeCallbacksAndMessages(null)
+        speechRecognizer?.cancel()
+        speechRecognizer = null
+        captionsButton.text = if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions"
+        statusView.text = if (isHindi) "कैप्शन बंद हैं" else "Captions are off"
+    }
+
     private fun handleVoiceCommand(command: String) {
         val normalized = command.lowercase(Locale.ROOT).trim()
         val numberMatch = Regex("[+]?[0-9][0-9\\s-]{5,}").find(normalized)
@@ -386,6 +501,25 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     speak(if (isHindi) "डायलर नहीं खुल पाया।" else "Could not open the dialer.")
                 }
             }
+            (normalized.contains("send message") || normalized.contains("संदेश भेज") || normalized.contains("मैसेज भेज")) && numberMatch != null -> {
+                val number = numberMatch.value.replace(Regex("[\\s-]"), "")
+                val body = normalized.substringAfter("saying", "").ifBlank {
+                    normalized.substringAfter("लिखो", "").ifBlank { normalized.substringAfter("बोलो", "") }
+                }.trim()
+                try {
+                    val sms = Intent(Intent.ACTION_SENDTO).apply {
+                        data = android.net.Uri.parse("smsto:$number")
+                        putExtra("sms_body", body)
+                    }
+                    startActivity(sms)
+                    speak(if (isHindi) "मैसेज ऐप खुल गया है। संदेश जाँचकर खुद भेजें।" else "The messaging app is open. Review the message and send it yourself.")
+                } catch (_: Exception) {
+                    speak(if (isHindi) "मैसेज ऐप नहीं खुल पाया।" else "Could not open the messaging app.")
+                }
+            }
+            normalized.contains("contacts") || normalized.contains("कॉन्टैक्ट") || normalized.contains("संपर्क") -> {
+                openSystemScreen(android.provider.ContactsContract.Contacts.CONTENT_URI.let { android.content.Intent.ACTION_VIEW })
+            }
             normalized.contains("settings") || normalized.contains("सेटिंग") -> openSystemScreen(android.provider.Settings.ACTION_SETTINGS)
             normalized.contains("camera") || normalized.contains("कैमरा") -> openSystemScreen(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
             normalized.startsWith("open ") || normalized.contains(" खोलो") || normalized.contains(" खोल दो") || normalized.startsWith("खोलो ") -> {
@@ -402,6 +536,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             normalized.contains("start") || normalized.contains("शुरू") -> requestCameraAndStart()
             normalized.contains("repeat") || normalized.contains("दोहर") -> {
                 if (latestDescription.isNotBlank()) speak(latestDescription)
+            }
+            normalized.contains("qr") || normalized.contains("क्यूआर") || normalized.contains("बारकोड") -> qrPicker.launch("image/*")
+            normalized.contains("caption") || normalized.contains("कैप्शन") || normalized.contains("लाइव लिख") -> {
+                if (isCaptionsRunning) stopLiveCaptions() else startLiveCaptions()
             }
             normalized.contains("read") || normalized.contains("text") || normalized.contains("पढ़") -> imagePicker.launch("image/*")
             normalized.contains("hindi") || normalized.contains("हिंदी") -> {
@@ -464,6 +602,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         cameraProvider?.unbindAll()
+        stopLiveCaptions()
         cameraExecutor.shutdown()
         tts?.stop()
         tts?.shutdown()
