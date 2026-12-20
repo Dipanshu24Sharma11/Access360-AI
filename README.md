@@ -16,6 +16,7 @@ Platform: Android
 - **Voice output:** Android Text-to-Speech in Hindi or English, subject to installed voice data.
 - **Live captions (beta):** on-demand speech-to-text captions with partial results, using the device speech-recognition service.
 - **QR/barcode reader:** scans a selected image with on-device ML Kit barcode scanning.
+- **Daily medication reminders (beta):** user enters a reminder label and time; Android schedules a repeating daily notification. This is a reminder only, not medical advice or dose guidance.
 - **Voice commands:** start/stop assistance, repeat the last description, switch Hindi/English, request help, open Android Settings/Camera/Contacts, open installed launcher apps by spoken name, prepare a phone call in the dialer, and prepare an SMS in the messaging app for user review.
 - **No account required:** the app opens directly.
 
@@ -56,4 +57,4 @@ The voice-command prototype supports bilingual help, opening matching installed 
 
 ## Current build scope and limitations
 
-The live captions are on-demand and require the microphone permission plus a compatible Android speech-recognition service; they are not guaranteed to work offline. SMS and calls are prepared in the Android system apps and require the user to review and confirm. QR/barcode scanning currently reads a selected image, not a continuous live camera stream. Automated sound-event detection (doorbell, siren, alarm, etc.), automatic contact-name calling, full WhatsApp control, and arbitrary hands-free control inside every app are not implemented in this build. Do not use the app as a safety monitor or mobility/navigation replacement.
+The live captions are on-demand and require the microphone permission plus a compatible Android speech-recognition service; they are not guaranteed to work offline. SMS and calls are prepared in the Android system apps and require the user to review and confirm. QR/barcode scanning currently reads a selected image, not a continuous live camera stream. Automated sound-event classification (doorbell, siren, alarm, etc.), automatic contact-name calling, full WhatsApp control, and arbitrary hands-free control inside every app are not implemented in this build. Medication reminders are basic daily notifications and may be delayed by Android battery policies; they do not verify that a medicine was taken. Do not use the app as a safety monitor or mobility/navigation replacement.
