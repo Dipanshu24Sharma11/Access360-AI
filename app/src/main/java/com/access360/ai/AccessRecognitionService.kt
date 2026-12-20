@@ -2,7 +2,7 @@ package com.access360.ai
 
 import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognitionService
@@ -10,7 +10,7 @@ import android.speech.SpeechRecognizer
 
 /**
  * RecognitionService bridge used by Android's VoiceInteractionService validation.
- * It forwards recognition requests to an installed system/provider recognition service.
+ * It forwards recognition requests to the installed system recognition provider.
  */
 class AccessRecognitionService : RecognitionService(), RecognitionListener {
     private var recognizer: SpeechRecognizer? = null
@@ -19,17 +19,18 @@ class AccessRecognitionService : RecognitionService(), RecognitionListener {
     override fun onStartListening(intent: Intent, callback: Callback) {
         stopAndRelease()
         activeCallback = callback
-        val provider = findExternalRecognitionProvider()
-        if (provider == null) {
-            callback.error(SpeechRecognizer.ERROR_CLIENT)
-            activeCallback = null
-            return
-        }
         try {
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this, provider).also {
-                it.setRecognitionListener(this)
-                it.startListening(intent)
+            val speechRecognizer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val provider = findExternalRecognitionProvider()
+                if (provider != null) SpeechRecognizer.createSpeechRecognizer(this, provider)
+                else SpeechRecognizer.createSpeechRecognizer(this)
+            } else {
+                // The ComponentName overload is only available from Android 12 (API 31).
+                SpeechRecognizer.createSpeechRecognizer(this)
             }
+            recognizer = speechRecognizer
+            speechRecognizer.setRecognitionListener(this)
+            speechRecognizer.startListening(intent)
         } catch (_: Exception) {
             callback.error(SpeechRecognizer.ERROR_CLIENT)
             stopAndRelease()
@@ -86,6 +87,12 @@ class AccessRecognitionService : RecognitionService(), RecognitionListener {
     override fun onPartialResults(partialResults: Bundle?) {
         activeCallback?.partialResults(partialResults)
     }
+
+    // RecognitionListener requires this method; the framework callback has no event() method.
+    override fun onEvent(eventType: Int, params: Bundle?) {
+        // Reserved for future recognition events; nothing needs forwarding here.
+    }
+
     override fun onDestroy() {
         stopAndRelease()
         super.onDestroy()
