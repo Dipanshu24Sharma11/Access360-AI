@@ -603,9 +603,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         when {
             normalized.contains("help") || normalized.contains("मदद") || normalized.contains("क्या कर") -> {
                 speak(if (isHindi)
-                    "आप कह सकते हैं: सहायता शुरू करो, सहायता बंद करो, आखिरी जानकारी दोहराओ, हिंदी चुनो, अंग्रेज़ी चुनो, सेटिंग्स खोलो, कैमरा खोलो, या फोन करो और फिर नंबर बोलो। ऐप खोलने के लिए ऐप का नाम बोलें, जैसे क्रोम खोलो।"
+                    "आप कह सकते हैं: सहायता शुरू करो, कैप्शन शुरू करो, QR स्कैन करो, SOS, किसी कॉन्टैक्ट को कॉल करो, व्हाट्सएप नंबर और मैसेज बोलो, आखिरी जानकारी दोहराओ, हिंदी या अंग्रेज़ी चुनो, या ऐप का नाम बोलकर खोलो।"
                 else
-                    "You can say: start assistance, stop assistance, repeat, switch to Hindi, switch to English, open settings, open camera, call followed by a phone number, or open an app by name.")
+                    "You can say: start assistance, start captions, scan QR, SOS, call a contact by name, WhatsApp followed by a number and message, repeat, switch language, or open an app by name.")
             }
             (normalized.contains("sos") || normalized.contains("emergency") || normalized.contains("इमरजेंसी") || normalized.contains("आपातकाल")) -> startSos()
             (normalized.contains("whatsapp") || normalized.contains("व्हाट्सएप")) && numberMatch != null -> {
