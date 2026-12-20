@@ -32,6 +32,7 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <receiver android:name=".MedicationReminderReceiver" android:exported="false" />
         <service android:name=".LiveCaptionService" android:exported="false" android:foregroundServiceType="microphone" />
+        <service android:name=".WakeWordService" android:exported="false" android:foregroundServiceType="microphone" />
         <service
             android:name=".AccessVoiceInteractionService"
             android:label="Access360 AI"
