@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var latestDescription = ""
     private var speechRecognizer: SpeechRecognizer? = null
     private var isCaptionsRunning = false
+    private var pendingCaptionsStart = false
     private val captionHandler = Handler(Looper.getMainLooper())
     private val cameraExecutor = Executors.newSingleThreadExecutor()
     private val processingFrame = AtomicBoolean(false)
@@ -72,14 +73,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) startLiveCamera()
-        else announce(if (isHindi) "कैमरा अनुमति नहीं मिली। लाइव सहायता शुरू नहीं हो सकती।" else "Camera permission was denied. Live assistance cannot start.")
+        else speak(if (isHindi) "कैमरा अनुमति नहीं मिली। लाइव सहायता शुरू नहीं हो सकती।" else "Camera permission was denied. Live assistance cannot start.")
     }
 
     private val microphonePermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) launchVoiceCommand()
-        else showMessage(if (isHindi) "माइक्रोफोन अनुमति नहीं मिली।" else "Microphone permission was denied.")
+        if (granted) {
+            if (pendingCaptionsStart) {
+                pendingCaptionsStart = false
+                startLiveCaptions()
+            } else launchVoiceCommand()
+        } else {
+            pendingCaptionsStart = false
+            showMessage(if (isHindi) "माइक्रोफोन अनुमति नहीं मिली।" else "Microphone permission was denied.")
+        }
     }
 
     private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -421,6 +429,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             return
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingCaptionsStart = true
             microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
@@ -434,7 +443,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { restartCaptionRecognition() }
+                override fun onEndOfSpeech() {}
                 override fun onError(error: Int) { restartCaptionRecognition() }
                 override fun onResults(results: Bundle?) {
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
@@ -518,7 +527,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
             normalized.contains("contacts") || normalized.contains("कॉन्टैक्ट") || normalized.contains("संपर्क") -> {
-                openSystemScreen(android.provider.ContactsContract.Contacts.CONTENT_URI.let { android.content.Intent.ACTION_VIEW })
+                try {
+                    startActivity(Intent(Intent.ACTION_PICK, android.provider.ContactsContract.Contacts.CONTENT_URI))
+                    speak(if (isHindi) "कॉन्टैक्ट चुनने के लिए सूची खुल गई है।" else "Contacts are open. Select a contact.")
+                } catch (_: Exception) {
+                    speak(if (isHindi) "कॉन्टैक्ट नहीं खुल पाए।" else "Could not open contacts.")
+                }
             }
             normalized.contains("settings") || normalized.contains("सेटिंग") -> openSystemScreen(android.provider.Settings.ACTION_SETTINGS)
             normalized.contains("camera") || normalized.contains("कैमरा") -> openSystemScreen(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
