@@ -14,7 +14,9 @@ Platform: Android
 - **Live text reading:** periodically runs OCR on camera frames and speaks newly detected text.
 - **Photo text reader:** select a saved image and extract printed text.
 - **Voice output:** Android Text-to-Speech in Hindi or English, subject to installed voice data.
-- **Voice commands:** start/stop assistance, repeat the last description, switch Hindi/English, request help, open Android Settings/Camera, open installed launcher apps by spoken name, and open the phone dialer with a spoken number for user confirmation.
+- **Live captions (beta):** on-demand speech-to-text captions with partial results, using the device speech-recognition service.
+- **QR/barcode reader:** scans a selected image with on-device ML Kit barcode scanning.
+- **Voice commands:** start/stop assistance, repeat the last description, switch Hindi/English, request help, open Android Settings/Camera/Contacts, open installed launcher apps by spoken name, prepare a phone call in the dialer, and prepare an SMS in the messaging app for user review.
 - **No account required:** the app opens directly.
 
 ## Build the debug APK
@@ -50,3 +52,8 @@ The planned expansion for visual and hearing accessibility—including live capt
 ## Voice actions (prototype)
 
 The voice-command prototype supports bilingual help, opening matching installed launcher apps by name, opening Android Settings/Camera, and preparing a phone number in the system dialer. It does not place calls automatically. Recognition depends on the Android speech-recognition service and device language support. This is not a full Google Assistant replacement: messaging, payments, emergency calls, arbitrary app workflows, and privileged system actions are not supported.
+
+
+## Current build scope and limitations
+
+The live captions are on-demand and require the microphone permission plus a compatible Android speech-recognition service; they are not guaranteed to work offline. SMS and calls are prepared in the Android system apps and require the user to review and confirm. QR/barcode scanning currently reads a selected image, not a continuous live camera stream. Automated sound-event detection (doorbell, siren, alarm, etc.), automatic contact-name calling, full WhatsApp control, and arbitrary hands-free control inside every app are not implemented in this build. Do not use the app as a safety monitor or mobility/navigation replacement.
