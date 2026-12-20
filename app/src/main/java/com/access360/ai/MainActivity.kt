@@ -365,27 +365,88 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleVoiceCommand(command: String) {
+        val normalized = command.lowercase(Locale.ROOT).trim()
+        val numberMatch = Regex("[+]?[0-9][0-9\\s-]{5,}").find(normalized)
         when {
-            command.contains("stop") || command.contains("बंद") -> stopLiveCamera()
-            command.contains("start") || command.contains("शुरू") -> requestCameraAndStart()
-            command.contains("repeat") || command.contains("दोहर") -> {
+            normalized.contains("help") || normalized.contains("मदद") || normalized.contains("क्या कर") -> {
+                speak(if (isHindi)
+                    "आप कह सकते हैं: सहायता शुरू करो, सहायता बंद करो, आखिरी जानकारी दोहराओ, हिंदी चुनो, अंग्रेज़ी चुनो, सेटिंग्स खोलो, कैमरा खोलो, या फोन करो और फिर नंबर बोलो। ऐप खोलने के लिए ऐप का नाम बोलें, जैसे क्रोम खोलो।"
+                else
+                    "You can say: start assistance, stop assistance, repeat, switch to Hindi, switch to English, open settings, open camera, call followed by a phone number, or open an app by name.")
+            }
+            (normalized.contains("call") || normalized.contains("फोन") || normalized.contains("कॉल")) && numberMatch != null -> {
+                val number = numberMatch.value.replace(Regex("[\\s-]"), "")
+                try {
+                    val dial = Intent(Intent.ACTION_DIAL).apply {
+                        data = android.net.Uri.parse("tel:$number")
+                    }
+                    startActivity(dial)
+                    speak(if (isHindi) "डायलर खुल गया है। नंबर जाँचकर कॉल बटन खुद दबाएँ।" else "The dialer is open. Check the number and press call yourself.")
+                } catch (_: Exception) {
+                    speak(if (isHindi) "डायलर नहीं खुल पाया।" else "Could not open the dialer.")
+                }
+            }
+            normalized.contains("settings") || normalized.contains("सेटिंग") -> openSystemScreen(android.provider.Settings.ACTION_SETTINGS)
+            normalized.contains("camera") || normalized.contains("कैमरा") -> openSystemScreen(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+            normalized.startsWith("open ") || normalized.contains(" खोलो") || normalized.contains(" खोल दो") || normalized.startsWith("खोलो ") -> {
+                val appName = normalized
+                    .removePrefix("open ")
+                    .removePrefix("खोलो ")
+                    .replace(" खोल दो", "")
+                    .replace(" खोलो", "")
+                    .trim()
+                if (appName.isNotBlank()) openInstalledApp(appName)
+                else speak(if (isHindi) "किस ऐप को खोलना है, उसका नाम बोलें।" else "Say the name of the app you want to open.")
+            }
+            normalized.contains("stop") || normalized.contains("बंद") -> stopLiveCamera()
+            normalized.contains("start") || normalized.contains("शुरू") -> requestCameraAndStart()
+            normalized.contains("repeat") || normalized.contains("दोहर") -> {
                 if (latestDescription.isNotBlank()) speak(latestDescription)
             }
-            command.contains("read") || command.contains("text") || command.contains("पढ़") -> imagePicker.launch("image/*")
-            command.contains("hindi") || command.contains("हिंदी") -> {
+            normalized.contains("read") || normalized.contains("text") || normalized.contains("पढ़") -> imagePicker.launch("image/*")
+            normalized.contains("hindi") || normalized.contains("हिंदी") -> {
                 isHindi = true
                 refreshLanguage()
                 speak("हिंदी भाषा चुनी गई है।")
             }
-            command.contains("english") || command.contains("अंग्रेज़ी") -> {
+            normalized.contains("english") || normalized.contains("अंग्रेज़ी") -> {
                 isHindi = false
                 refreshLanguage()
                 speak("English selected.")
             }
-            else -> speak(if (isHindi) "कमांड समझ नहीं आई।" else "I did not understand that command.")
+            else -> speak(if (isHindi) "कमांड समझ नहीं आई। मदद बोलकर कमांड की सूची सुनें।" else "I did not understand. Say help to hear supported commands.")
         }
     }
 
+    private fun openSystemScreen(action: String) {
+        try {
+            startActivity(Intent(action))
+            speak(if (isHindi) "स्क्रीन खोल दी गई है।" else "The screen has been opened.")
+        } catch (_: Exception) {
+            speak(if (isHindi) "यह स्क्रीन इस फोन पर उपलब्ध नहीं है।" else "This screen is not available on this phone.")
+        }
+    }
+
+    private fun openInstalledApp(requestedName: String) {
+        try {
+            val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val matches = packageManager.queryIntentActivities(launcherIntent, 0)
+            val match = matches.firstOrNull { info ->
+                info.loadLabel(packageManager).toString().lowercase(Locale.ROOT).contains(requestedName)
+            }
+            if (match == null) {
+                speak(if (isHindi) "यह ऐप नहीं मिला। ऐप का नाम फिर से बोलें।" else "I could not find that app. Please say its name again.")
+                return
+            }
+            val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(
+                match.activityInfo.packageName, match.activityInfo.name
+            )
+            startActivity(launch)
+            speak(if (isHindi) "${match.loadLabel(packageManager)} खोल रहे हैं।" else "Opening ${match.loadLabel(packageManager)}.")
+        } catch (_: Exception) {
+            speak(if (isHindi) "ऐप नहीं खुल पाया।" else "Could not open that app.")
+        }
+    }
     private fun showMessage(message: String) =
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
