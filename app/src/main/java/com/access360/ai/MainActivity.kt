@@ -196,6 +196,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         tts = TextToSpeech(this, this)
         buildScreen()
+        if (intent?.getBooleanExtra(AccessVoiceInteractionSession.EXTRA_ASSISTANT_ENTRY, false) == true) {
+            // Use the app's normal permission request and speech UI after assistant launch.
+            captionHandler.postDelayed({ listenForCommand() }, 700)
+        }
     }
 
     private fun buildScreen() {
