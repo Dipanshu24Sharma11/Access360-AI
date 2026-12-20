@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import android.speech.tts.TextToSpeech
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.Locale
@@ -27,13 +28,13 @@ class ScreenReaderService : AccessibilityService(), TextToSpeech.OnInitListener 
     override fun onServiceConnected() {
         super.onServiceConnected()
         serviceInfo = serviceInfo.apply {
-            eventTypes = 0
+            eventTypes = android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_SPOKEN
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             notificationTimeout = 0
         }
         tts = TextToSpeech(this, this)
-        registerReceiver(readRequest, IntentFilter(ACTION_READ_SCREEN))
+        ContextCompat.registerReceiver(this, readRequest, IntentFilter(ACTION_READ_SCREEN), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     private fun readActiveScreen() {
