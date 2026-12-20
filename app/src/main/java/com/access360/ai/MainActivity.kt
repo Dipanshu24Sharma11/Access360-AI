@@ -1048,14 +1048,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        if (intent.getBooleanExtra(HeyAccessService.EXTRA_WAKE_TRIGGERED, false)) {
-            Handler(Looper.getMainLooper()).postDelayed({ listenForCommand() }, 900)
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         if (!captionReceiverRegistered) {
