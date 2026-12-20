@@ -588,7 +588,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleVoiceCommand(command: String) {
-        val normalized = command.lowercase(Locale.ROOT).trim()
+        val normalized = command.lowercase(Locale.ROOT).trim().map { ch ->
+            when (ch) {
+                '०' -> '0'; '१' -> '1'; '२' -> '2'; '३' -> '3'; '४' -> '4'
+                '५' -> '5'; '६' -> '6'; '७' -> '7'; '८' -> '8'; '९' -> '9'
+                else -> ch
+            }
+        }.joinToString("")
         val numberMatch = Regex("[+]?[0-9][0-9\\s-]{5,}").find(normalized)
         when {
             normalized.contains("help") || normalized.contains("मदद") || normalized.contains("क्या कर") -> {
@@ -599,7 +605,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             (normalized.contains("sos") || normalized.contains("emergency") || normalized.contains("इमरजेंसी") || normalized.contains("आपातकाल")) -> startSos()
             (normalized.contains("whatsapp") || normalized.contains("व्हाट्सएप")) && numberMatch != null -> {
-                val number = numberMatch.value.replace(Regex("[\\s-]"), "").removePrefix("+")
+                val rawNumber = numberMatch.value.replace(Regex("[\\s-]"), "").removePrefix("+")
+                val number = if (rawNumber.length == 10) "91" + rawNumber else rawNumber
                 val body = normalized.substringAfter("message", "").ifBlank { normalized.substringAfter("मैसेज", "").ifBlank { normalized.substringAfter("संदेश", "") } }.trim()
                 if (body.isBlank()) speak(if (isHindi) "मैसेज के शब्द भी बोलें।" else "Also say the message text.")
                 else try {
