@@ -80,6 +80,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private lateinit var languageButton: Button
     private lateinit var captionsButton: Button
     private lateinit var captionsView: TextView
+    private var captionReceiverRegistered = false
+    private val captionReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val caption = intent?.getStringExtra(LiveCaptionService.EXTRA_CAPTION)
+            if (!caption.isNullOrBlank()) captionsView.text = caption
+        }
+    }
 
     private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -741,6 +748,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onResume() {
         super.onResume()
+        if (!captionReceiverRegistered) {
+            ContextCompat.registerReceiver(this, captionReceiver, android.content.IntentFilter(LiveCaptionService.ACTION_CAPTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+            captionReceiverRegistered = true
+        }
         val latest = getSharedPreferences("access360_captions", MODE_PRIVATE).getString("latest_caption", null)
         if (!latest.isNullOrBlank()) captionsView.text = latest
         isCaptionsRunning = LiveCaptionService.isRunning
@@ -748,6 +759,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onPause() {
+        if (captionReceiverRegistered) { unregisterReceiver(captionReceiver); captionReceiverRegistered = false }
         if (isAssistanceRunning) stopLiveCamera()
         super.onPause()
     }
