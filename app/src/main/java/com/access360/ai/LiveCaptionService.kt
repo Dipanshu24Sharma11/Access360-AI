@@ -108,7 +108,7 @@ class LiveCaptionService : Service(), RecognitionListener {
         recognizer?.cancel()
         recognizer?.destroy()
         recognizer = null
-        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
+        if (Build.VERSION.SDK_INT >= 24) { stopForeground(STOP_FOREGROUND_REMOVE) } else { stopForeground(true) }
         super.onDestroy()
     }
 
