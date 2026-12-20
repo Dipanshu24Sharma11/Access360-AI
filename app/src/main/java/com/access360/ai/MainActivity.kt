@@ -508,76 +508,23 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startLiveCaptions() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            speak(if (isHindi) "इस फोन पर स्पीच रिकग्निशन उपलब्ध नहीं है।" else "Speech recognition is unavailable on this phone.")
-            return
-        }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            pendingCaptionsStart = true
-            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-            return
-        }
-        isCaptionsRunning = true
-        captionsButton.text = if (isHindi) "लाइव कैप्शन बंद करें" else "Stop live captions"
-        speechRecognizer = (if (android.os.Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-            SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-        } else {
-            SpeechRecognizer.createSpeechRecognizer(this)
-        }).also { recognizer ->
-            recognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    statusView.text = if (isHindi) "कैप्शन सुन रहे हैं…" else "Listening for captions…"
-                }
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onError(error: Int) { restartCaptionRecognition() }
-                override fun onResults(results: Bundle?) {
-                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if (!text.isNullOrBlank()) runOnUiThread { captionsView.text = text }
-                    restartCaptionRecognition()
-                }
-                override fun onPartialResults(partialResults: Bundle?) {
-                    val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if (!text.isNullOrBlank()) runOnUiThread { captionsView.text = text }
-                }
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-        }
-        listenForCaptionChunk()
-    }
-
-    private fun listenForCaptionChunk() {
-        if (!isCaptionsRunning) return
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (isHindi) "hi-IN" else "en-IN")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { speak(if (isHindi) "इस फोन पर स्पीच रिकग्निशन उपलब्ध नहीं है।" else "Speech recognition is unavailable on this phone."); return }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { pendingCaptionsStart = true; microphonePermission.launch(Manifest.permission.RECORD_AUDIO); return }
         try {
-            speechRecognizer?.startListening(intent)
-        } catch (_: Exception) {
-            stopLiveCaptions()
-        }
-    }
-
-    private fun restartCaptionRecognition() {
-        if (isCaptionsRunning) captionHandler.postDelayed({ listenForCaptionChunk() }, 350L)
+            val serviceIntent = Intent(this, LiveCaptionService::class.java).putExtra(LiveCaptionService.EXTRA_LANGUAGE, if (isHindi) "hi-IN" else "en-IN")
+            ContextCompat.startForegroundService(this, serviceIntent)
+            isCaptionsRunning = true
+            captionsButton.text = if (isHindi) "लाइव कैप्शन बंद करें" else "Stop live captions"
+            statusView.text = if (isHindi) "बैकग्राउंड कैप्शन चालू हैं" else "Background captions are running"
+        } catch (_: Exception) { isCaptionsRunning = false; speak(if (isHindi) "बैकग्राउंड कैप्शन शुरू नहीं हो पाए।" else "Could not start background captions.") }
     }
 
     private fun stopLiveCaptions() {
+        stopService(Intent(this, LiveCaptionService::class.java))
         isCaptionsRunning = false
-        captionHandler.removeCallbacksAndMessages(null)
-        speechRecognizer?.cancel()
-        speechRecognizer?.destroy()
-        speechRecognizer = null
         captionsButton.text = if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions"
         statusView.text = if (isHindi) "कैप्शन बंद हैं" else "Captions are off"
     }
-
     private fun handleVoiceCommand(command: String) {
         val normalized = command.lowercase(Locale.ROOT).trim().map { ch ->
             when (ch) {
@@ -662,7 +609,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 if (appName.isNotBlank()) openInstalledApp(appName)
                 else speak(if (isHindi) "किस ऐप को खोलना है, उसका नाम बोलें।" else "Say the name of the app you want to open.")
             }
-            normalized.contains("stop") || normalized.contains("बंद") -> stopLiveCamera()
+            (normalized.contains("stop") || normalized.contains("बंद")) && !(normalized.contains("caption") || normalized.contains("कैप्शन")) -> stopLiveCamera()
             normalized.contains("start") || normalized.contains("शुरू") -> requestCameraAndStart()
             normalized.contains("scroll down") || normalized.contains("नीचे स्क्रॉल") || normalized.contains("नीचे करो") -> {
                 mainScrollView.smoothScrollBy(0, (mainScrollView.height * 0.75f).toInt().coerceAtLeast(300))
@@ -792,16 +739,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        val latest = getSharedPreferences("access360_captions", MODE_PRIVATE).getString("latest_caption", null)
+        if (!latest.isNullOrBlank()) captionsView.text = latest
+        isCaptionsRunning = LiveCaptionService.isRunning
+        captionsButton.text = if (isCaptionsRunning) (if (isHindi) "लाइव कैप्शन बंद करें" else "Stop live captions") else (if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions")
+    }
+
     override fun onPause() {
-        // Stop camera and microphone processing when the app leaves the foreground.
         if (isAssistanceRunning) stopLiveCamera()
-        if (isCaptionsRunning) stopLiveCaptions()
         super.onPause()
     }
 
     override fun onDestroy() {
         cameraProvider?.unbindAll()
-        stopLiveCaptions()
         cameraExecutor.shutdown()
         tts?.stop()
         tts?.shutdown()
