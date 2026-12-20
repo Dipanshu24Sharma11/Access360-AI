@@ -187,7 +187,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             setPadding(16, 18, 16, 18)
             setBackgroundColor(0xFFFFFFFF.toInt())
             text = welcomeText()
-            liveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         startButton = button(if (isHindi) "सहायता शुरू करें" else "Start assistance") {
             if (isAssistanceRunning) stopLiveCamera() else requestCameraAndStart()
@@ -609,8 +609,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onPause() {
-        // Camera is deliberately stopped when the app leaves the foreground.
+        // Stop camera and microphone processing when the app leaves the foreground.
         if (isAssistanceRunning) stopLiveCamera()
+        if (isCaptionsRunning) stopLiveCaptions()
         super.onPause()
     }
 
