@@ -297,8 +297,50 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             background = rounded(0xFF9F2D36.toInt(), 16)
             setTextColor(0xFFFFFFFF.toInt())
         }
-        listOf(commandButton, screenReadButton, repeatButton, readButton, qrButton, voiceButton, sosButton).forEach {
-            toolsPanel.addView(it, matchWidth())
+        // Compact two-column tile flow keeps the dashboard clear and touch-friendly.
+        val tileRows = listOf(
+            listOf(commandButton, screenReadButton),
+            listOf(readButton, qrButton),
+            listOf(repeatButton, voiceButton),
+            listOf(sosButton)
+        )
+        val tileColors = listOf(
+            0xFFE7F3F5.toInt(), 0xFFEAF0FB.toInt(),
+            0xFFF0ECFA.toInt(), 0xFFEAF5EE.toInt(),
+            0xFFFFF3E5.toInt(), 0xFFE9F2FA.toInt(),
+            0xFFFCEAEC.toInt()
+        )
+        var tileIndex = 0
+        tileRows.forEach { rowButtons ->
+            val tileRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            rowButtons.forEach { tile ->
+                val tileColor = tileColors[tileIndex % tileColors.size]
+                tile.apply {
+                    textSize = 14f
+                    minHeight = 104
+                    gravity = Gravity.CENTER
+                    setPadding(10, 14, 10, 14)
+                    setTextColor(0xFF183047.toInt())
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                    background = rounded(tileColor, 20)
+                    isAllCaps = false
+                    contentDescription = text.toString()
+                }
+                val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    val margin = (5 * resources.displayMetrics.density).toInt()
+                    setMargins(margin, margin, margin, margin)
+                }
+                tileRow.addView(tile, params)
+                tileIndex++
+            }
+            if (rowButtons.size == 1) {
+                val spacer = View(this)
+                tileRow.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
+            }
+            toolsPanel.addView(tileRow, matchWidth())
         }
         root.addView(toolsPanel, matchWidth())
 
@@ -978,3 +1020,4 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         super.onDestroy()
     }
 }
+
