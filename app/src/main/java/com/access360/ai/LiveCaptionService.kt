@@ -76,7 +76,7 @@ class LiveCaptionService : Service(), RecognitionListener {
                 setBackgroundColor(0xE610263A.toInt())
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(14), 0, dp(14), 0)
-                singleLine = true
+                setSingleLine(true)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
                 marqueeRepeatLimit = -1
