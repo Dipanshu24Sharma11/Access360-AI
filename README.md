@@ -10,7 +10,7 @@ Platform: Android
 ## Features in this prototype
 
 - **Live camera scene labels:** uses the rear camera and on-device ML Kit image labelling while assistance is active.
-- **Camera-view position cues:** when ML Kit supplies a bounding box, describes whether a label appears on the left, centre, or right of the camera image. This is image position only, not measured distance or walking direction.
+- **Camera scene labels:** describes a likely label in the camera image; this does not estimate distance, direction, or obstacle position.
 - **Live text reading:** periodically runs OCR on camera frames and speaks newly detected text.
 - **Photo text reader:** select a saved image and extract printed text.
 - **Voice output:** Android Text-to-Speech in Hindi or English, subject to installed voice data.
@@ -34,7 +34,7 @@ You can also build with Android Studio: open this repository as an Android proje
 
 This is an experimental scene-description aid, **not a mobility device**. It does not reliably detect stairs, drop-offs, holes, transparent obstacles, fast-moving traffic, obstacle distance, or whether a route is safe. It must not be used to decide when or where to cross a road or to navigate independently. Continue using a white cane, guide dog, trained mobility techniques, and human assistance where appropriate.
 
-Image labels and OCR can be wrong, delayed, or unavailable in poor lighting. A left/centre/right cue refers only to the camera image, not the user's physical position. Do not rely on this app for emergency, medical, traffic, or other safety-critical decisions. This prototype requires supervised testing with people who have relevant accessibility expertise before any real-world mobility use.
+Image labels and OCR can be wrong, delayed, or unavailable in poor lighting. Do not rely on this app for emergency, medical, traffic, or other safety-critical decisions. This prototype requires supervised testing with people who have relevant accessibility expertise before any real-world mobility use.
 
 ## Privacy and device behaviour
 
@@ -56,7 +56,7 @@ The planned expansion for visual and hearing accessibility—including live capt
 
 ## Voice actions (prototype)
 
-The voice-command prototype supports bilingual help, opening matching installed launcher apps by name, opening Android Settings/Camera, and preparing a phone number in the system dialer. It does not place calls automatically. Recognition depends on the Android speech-recognition service and device language support. This is not a full Google Assistant replacement: messaging, payments, emergency calls, arbitrary app workflows, and privileged system actions are not supported.
+Voice commands use Android speech recognition and are not always-listening. The prototype can open matching installed apps, start captions or live QR scanning, search contacts by spoken name and open the selected number in the dialer, prepare a WhatsApp message from a spoken number and text, and open the saved SOS number in the dialer. The user must review and confirm all calls/messages. This is not a full Google Assistant replacement; arbitrary app workflows and privileged system actions are not supported.
 
 
 ## Current build scope and limitations
