@@ -183,114 +183,189 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildScreen() {
-        val scroll = ScrollView(this)
-        mainScrollView = scroll
+        val page = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(0xFFF3F6FA.toInt())
+            contentDescription = if (isHindi) "Access360 मुख्य स्क्रीन" else "Access360 main screen"
+        }
+        mainScrollView = page
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 22, 20, 24)
-            setBackgroundColor(0xFFF3F6FB.toInt())
+            setPadding(18, 18, 18, 28)
+            setBackgroundColor(0xFFF3F6FA.toInt())
+        }
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 24, 22, 22)
+            background = rounded(0xFF102B46.toInt(), 24)
+            contentDescription = "Access360 AI"
         }
         val title = TextView(this).apply {
             text = "Access360 AI"
-            textSize = 29f
-            gravity = Gravity.CENTER
-            setTextColor(0xFF123A70.toInt())
+            textSize = 30f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
+            gravity = Gravity.CENTER_VERTICAL
             contentDescription = "Access360 AI accessibility assistant"
         }
         val subtitle = TextView(this).apply {
-            text = if (isHindi) "लाइव दृश्य और आवाज़ सहायक" else "Live scene and voice assistant"
+            text = if (isHindi) "आपकी आवाज़, आपकी पहुँच" else "Your world, more accessible"
             textSize = 16f
-            gravity = Gravity.CENTER
-            setTextColor(0xFF40536B.toInt())
+            setTextColor(0xFFD8E8F6.toInt())
+            setPadding(0, 6, 0, 16)
         }
+        languageButton = button("हिंदी  |  English") {
+            isHindi = !isHindi
+            refreshLanguage()
+            languageButton.text = if (isHindi) "हिंदी  |  English" else "हिंदी  |  English"
+        }.apply {
+            background = rounded(0xFF244867.toInt(), 14)
+            setTextColor(0xFFFFFFFF.toInt())
+        }
+        hero.addView(title)
+        hero.addView(subtitle)
+        hero.addView(languageButton)
+        root.addView(hero, matchWidth())
+
+        root.addView(sectionTitle(if (isHindi) "लाइव सहायता" else "LIVE ASSISTANCE"))
+        val cameraPanel = panel()
         previewView = PreviewView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 280
-            )
-            contentDescription = if (isHindi) "लाइव कैमरा दृश्य" else "Live camera preview"
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 250)
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            contentDescription = if (isHindi) "पीछे वाले कैमरे का लाइव दृश्य" else "Rear camera live preview"
+            background = rounded(0xFF182B3D.toInt(), 18)
         }
         statusView = TextView(this).apply {
-            textSize = 16f
-            setTextColor(0xFF174A83.toInt())
             text = if (isHindi) "कैमरा बंद है" else "Camera is off"
-            setPadding(4, 12, 4, 8)
+            textSize = 15f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF155E75.toInt())
+            setPadding(2, 12, 2, 8)
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        descriptionView = TextView(this).apply {
-            textSize = 18f
-            setTextColor(0xFF17283D.toInt())
-            setPadding(16, 18, 16, 18)
-            setBackgroundColor(0xFFFFFFFF.toInt())
-            text = welcomeText()
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        }
-        startButton = button(if (isHindi) "सहायता शुरू करें" else "Start assistance") {
+        startButton = button(if (isHindi) "लाइव सहायता शुरू करें" else "Start live assistance") {
             if (isAssistanceRunning) stopLiveCamera() else requestCameraAndStart()
+        }.apply {
+            background = rounded(0xFF087E8B.toInt(), 18)
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 19f
+            minHeight = 64
         }
-        val readButton = button(if (isHindi) "चित्र से टेक्स्ट पढ़ें" else "Read text from an image") {
-            imagePicker.launch("image/*")
+        val cameraNote = TextView(this).apply {
+            text = if (isHindi) "सहायता शुरू होते ही पीछे वाला कैमरा अपने-आप वस्तुओं की पहचान और उनकी छवि में स्थिति बताने की कोशिश करेगा।" else "When assistance starts, the rear camera automatically looks for objects and describes their image position."
+            textSize = 14f
+            setTextColor(0xFF425466.toInt())
+            setPadding(2, 10, 2, 2)
         }
-        val repeatButton = button(if (isHindi) "आखिरी निर्देश दोहराएँ" else "Repeat last description") {
+        cameraPanel.addView(previewView)
+        cameraPanel.addView(statusView)
+        cameraPanel.addView(startButton)
+        cameraPanel.addView(cameraNote)
+        root.addView(cameraPanel, matchWidth())
+
+        root.addView(sectionTitle(if (isHindi) "सहायक टूल" else "ASSISTIVE TOOLS"))
+        val toolsPanel = panel()
+        val commandButton = button(if (isHindi) "🎙  आवाज़ से कमांड दें" else "🎙  Speak a command") { listenForCommand() }
+        val repeatButton = button(if (isHindi) "🔊  आखिरी जानकारी दोहराएँ" else "🔊  Repeat last description") {
             if (latestDescription.isNotBlank()) speak(latestDescription)
             else speak(if (isHindi) "अभी कोई विवरण उपलब्ध नहीं है।" else "No description is available yet.")
         }
-        val commandButton = button(if (isHindi) "आवाज़ से कमांड दें" else "Give a voice command") {
-            listenForCommand()
-        }
-        languageButton = button("हिंदी / English") {
-            isHindi = !isHindi
-            refreshLanguage()
-        }
-        captionsView = TextView(this).apply {
-            textSize = 22f
-            setTextColor(0xFF101820.toInt())
-            setPadding(16, 18, 16, 18)
-            setBackgroundColor(0xFFFFFFFF.toInt())
-            text = if (isHindi) "लाइव कैप्शन यहाँ दिखेंगे" else "Live captions will appear here"
-            contentDescription = if (isHindi) "लाइव कैप्शन" else "Live captions"
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        }
-        captionsButton = button(if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions") {
-            if (isCaptionsRunning) stopLiveCaptions() else startLiveCaptions()
-        }
-        val qrButton = button(if (isHindi) "लाइव QR / बारकोड स्कैन टॉगल करें" else "Toggle live QR / barcode scan") {
+        val readButton = button(if (isHindi) "📝  तस्वीर से टेक्स्ट पढ़ें" else "📝  Read text from an image") { imagePicker.launch("image/*") }
+        val qrButton = button(if (isHindi) "▦  QR / बारकोड स्कैन" else "▦  Scan QR / barcode") {
             qrScannerEnabled = !qrScannerEnabled
             if (qrScannerEnabled) { lastScannedCode = ""; requestCameraAndStart() }
             speak(if (isHindi) (if (qrScannerEnabled) "लाइव QR स्कैन चालू है।" else "लाइव QR स्कैन बंद है।")
                 else (if (qrScannerEnabled) "Live QR scan is on." else "Live QR scan is off."))
         }
-        val sosButton = button(if (isHindi) "SOS / इमरजेंसी कॉल" else "SOS / Emergency call") { startSos() }
-        val obstacleButton = button(if (isHindi) "ऑब्स्टेकल अवेयरनेस शुरू करें" else "Start obstacle awareness") {
-            requestCameraAndStart()
-            speak(if (isHindi) "कैमरा दृश्य में संभावित वस्तुओं का वर्णन करेगा। यह दूरी या सुरक्षित रास्ता नहीं बता सकता। सफेद छड़ी का उपयोग जारी रखें।"
-                else "The camera describes possible objects in view. It cannot measure distance or confirm a safe path. Keep using your white cane.")
+        val voiceButton = button(if (isHindi) "🗣  आवाज़ सेटिंग" else "🗣  Voice settings") { chooseMaleVoice(true) }
+        val sosButton = button(if (isHindi) "🆘  SOS / इमरजेंसी कॉन्टैक्ट" else "🆘  SOS / Emergency contact") { startSos() }.apply {
+            background = rounded(0xFF9F2D36.toInt(), 16)
+            setTextColor(0xFFFFFFFF.toInt())
         }
-        val medicationButton = button(if (isHindi) "दवा का रिमाइंडर सेट करें" else "Set medication reminder") {
+        listOf(commandButton, repeatButton, readButton, qrButton, voiceButton, sosButton).forEach {
+            toolsPanel.addView(it, matchWidth())
+        }
+        root.addView(toolsPanel, matchWidth())
+
+        root.addView(sectionTitle(if (isHindi) "लाइव कैप्शन" else "LIVE CAPTIONS"))
+        val captionsPanel = panel()
+        captionsButton = button(if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions") {
+            if (isCaptionsRunning) stopLiveCaptions() else startLiveCaptions()
+        }.apply {
+            background = rounded(0xFF2456A6.toInt(), 16)
+            setTextColor(0xFFFFFFFF.toInt())
+        }
+        captionsView = TextView(this).apply {
+            textSize = 21f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+            setTextColor(0xFF152536.toInt())
+            setPadding(18, 18, 18, 18)
+            background = rounded(0xFFEAF1F8.toInt(), 16)
+            text = if (isHindi) "लाइव कैप्शन यहाँ दिखेंगे" else "Live captions will appear here"
+            contentDescription = if (isHindi) "लाइव कैप्शन" else "Live captions"
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            minHeight = 96
+        }
+        captionsPanel.addView(captionsButton, matchWidth())
+        captionsPanel.addView(captionsView, matchWidth())
+        root.addView(captionsPanel, matchWidth())
+
+        root.addView(sectionTitle(if (isHindi) "अतिरिक्त" else "MORE"))
+        val morePanel = panel()
+        val medicationButton = button(if (isHindi) "⏰  दवा का रिमाइंडर सेट करें" else "⏰  Set medication reminder") {
             if (android.os.Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
             showMedicationReminderDialog()
         }
+        morePanel.addView(medicationButton, matchWidth())
+        root.addView(morePanel, matchWidth())
 
-        root.addView(title)
-        root.addView(subtitle)
-        root.addView(previewView)
-        root.addView(statusView)
-        root.addView(startButton)
-        root.addView(readButton)
-        root.addView(repeatButton)
-        root.addView(commandButton)
-        root.addView(languageButton)
-        root.addView(captionsButton)
-        root.addView(captionsView)
-        root.addView(qrButton)
-        root.addView(obstacleButton)
-        root.addView(sosButton)
-        root.addView(medicationButton)
-        root.addView(descriptionView)
-        scroll.addView(root)
-        setContentView(scroll)
+        root.addView(sectionTitle(if (isHindi) "आखिरी जानकारी और सुरक्षा" else "LATEST DESCRIPTION & SAFETY"))
+        val infoPanel = panel()
+        descriptionView = TextView(this).apply {
+            textSize = 17f
+            setTextColor(0xFF17283D.toInt())
+            setPadding(18, 18, 18, 18)
+            background = rounded(0xFFEAF1F8.toInt(), 16)
+            text = welcomeText()
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        infoPanel.addView(descriptionView, matchWidth())
+        root.addView(infoPanel, matchWidth())
+
+        page.addView(root)
+        setContentView(page)
+    }
+
+    private fun rounded(color: Int, radiusDp: Int): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radiusDp * resources.displayMetrics.density
+        }
+
+    private fun matchWidth() = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply {
+        bottomMargin = (10 * resources.displayMetrics.density).toInt()
+    }
+
+    private fun panel() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(14, 14, 14, 14)
+        background = rounded(0xFFFFFFFF.toInt(), 22)
+        elevation = 2f * resources.displayMetrics.density
+    }
+
+    private fun sectionTitle(text: String) = TextView(this).apply {
+        this.text = text
+        textSize = 13f
+        typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        setTextColor(0xFF486176.toInt())
+        setPadding(4, 18, 4, 10)
+        letterSpacing = 0.08f
     }
 
     private fun showMedicationReminderDialog() {
@@ -339,6 +414,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         Button(this).apply {
             text = label
             textSize = 16f
+            minHeight = 58
+            isAllCaps = false
+            gravity = Gravity.CENTER
+            setTextColor(0xFF153047.toInt())
+            background = rounded(0xFFEAF1F8.toInt(), 16)
+            contentDescription = label
             setOnClickListener { action() }
         }
 
@@ -742,7 +823,32 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            tts?.language = Locale.US
+            chooseMaleVoice(false)
+        }
+    }
+
+    private fun chooseMaleVoice(showFeedback: Boolean) {
+        val engine = tts ?: return
+        val locale = if (isHindi) Locale("hi", "IN") else Locale.US
+        val languageResult = engine.setLanguage(locale)
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+            if (showFeedback) showMessage(if (isHindi) "इस भाषा की आवाज़ फोन में उपलब्ध नहीं है।" else "This language voice is not available on this phone.")
+            return
+        }
+        val matching = engine.voices.orEmpty().filter { it.locale.language == locale.language }
+        val male = matching.firstOrNull { voice ->
+            voice.features.any { it.equals("gender=male", true) || it.equals("male", true) } ||
+                voice.name.contains("male", ignoreCase = true)
+        }
+        if (male != null) engine.voice = male
+        if (showFeedback) {
+            val message = if (male != null) {
+                if (isHindi) "उपलब्ध पुरुष आवाज़ चुनी गई है।" else "An available male voice has been selected."
+            } else {
+                if (isHindi) "इस भाषा के लिए पुरुष आवाज़ नहीं मिली। फोन की डिफ़ॉल्ट आवाज़ इस्तेमाल होगी।" else "No male voice was found for this language. The phone's default voice will be used."
+            }
+            showMessage(message)
+            speak(if (isHindi) "आवाज़ सेटिंग अपडेट हो गई है।" else "Voice setting updated.")
         }
     }
 
