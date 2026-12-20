@@ -20,6 +20,8 @@ import android.app.TimePickerDialog
 import android.content.Context
 import android.database.Cursor
 import android.provider.ContactsContract
+import android.provider.Settings
+import android.net.Uri
 import android.app.AlertDialog
 import android.widget.EditText
 import android.widget.Button
@@ -67,6 +69,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private var isCaptionsRunning = false
     private var pendingCaptionsStart = false
+    private var waitingForOverlayPermission = false
     private var pendingContactName = ""
     private var qrScannerEnabled = false
     private var lastScannedCode = ""
@@ -674,6 +677,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startLiveCaptions() {
+        if (!Settings.canDrawOverlays(this)) {
+            pendingCaptionsStart = true
+            waitingForOverlayPermission = true
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                showMessage(if (isHindi) "स्क्रीन के ऊपर कैप्शन दिखाने के लिए Access360 को अनुमति दें, फिर ऐप पर वापस आएँ।" else "Allow Access360 to display over other apps, then return here.")
+            } catch (_: Exception) {
+                pendingCaptionsStart = false
+                waitingForOverlayPermission = false
+                speak(if (isHindi) "ओवरले अनुमति सेटिंग नहीं खुली।" else "Could not open overlay permission settings.")
+            }
+            return
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { speak(if (isHindi) "इस फोन पर स्पीच रिकग्निशन उपलब्ध नहीं है।" else "Speech recognition is unavailable on this phone."); return }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { pendingCaptionsStart = true; microphonePermission.launch(Manifest.permission.RECORD_AUDIO); return }
         try {
@@ -998,6 +1014,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onResume() {
         super.onResume()
+        if (waitingForOverlayPermission && Settings.canDrawOverlays(this)) {
+            waitingForOverlayPermission = false
+            pendingCaptionsStart = false
+            startLiveCaptions()
+            return
+        }
         if (!captionReceiverRegistered) {
             ContextCompat.registerReceiver(this, captionReceiver, android.content.IntentFilter(LiveCaptionService.ACTION_CAPTION), ContextCompat.RECEIVER_NOT_EXPORTED)
             captionReceiverRegistered = true
