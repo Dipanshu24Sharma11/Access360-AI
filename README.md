@@ -15,9 +15,13 @@ Platform: Android
 - **Photo text reader:** select a saved image and extract printed text.
 - **Voice output:** Android Text-to-Speech in Hindi or English, subject to installed voice data.
 - **Live captions (beta):** on-demand speech-to-text captions with partial results, using the device speech-recognition service.
-- **QR/barcode reader:** scans a selected image with on-device ML Kit barcode scanning.
+- **Live QR/barcode scanning (beta):** uses the rear camera stream and ML Kit barcode scanning while the live scanner is enabled; selected-image scanning remains available in code.
 - **Daily medication reminders (beta):** user enters a reminder label and time; Android schedules a repeating daily notification. This is a reminder only, not medical advice or dose guidance.
-- **Voice commands:** start/stop assistance, repeat the last description, switch Hindi/English, request help, open Android Settings/Camera/Contacts, open installed launcher apps by spoken name, prepare a phone call in the dialer, and prepare an SMS in the messaging app for user review.
+- **Contact-name calling:** searches phone contacts after permission and opens the matching number in the system dialer; user confirms the call.
+- **WhatsApp message workflow (beta):** a spoken number and message open a prefilled WhatsApp chat when installed; user reviews and sends. SMS composer fallback is available.
+- **SOS workflow:** saves a trusted contact number and opens it in the dialer on an SOS command; no automatic call is placed.
+- **Obstacle awareness (experimental):** describes possible objects identified in the camera view. It does not reliably detect all obstacles or measure distance.
+- **Voice commands:** start/stop assistance, repeat, captions, live QR scanning, SOS, contact-name calls, WhatsApp message preparation, switch Hindi/English, and open matching installed apps.
 - **No account required:** the app opens directly.
 
 ## Build the debug APK
@@ -57,4 +61,4 @@ The voice-command prototype supports bilingual help, opening matching installed 
 
 ## Current build scope and limitations
 
-The live captions are on-demand and require the microphone permission plus a compatible Android speech-recognition service; they are not guaranteed to work offline. SMS and calls are prepared in the Android system apps and require the user to review and confirm. QR/barcode scanning currently reads a selected image, not a continuous live camera stream. Automated sound-event classification (doorbell, siren, alarm, etc.), automatic contact-name calling, full WhatsApp control, and arbitrary hands-free control inside every app are not implemented in this build. Medication reminders are basic daily notifications and may be delayed by Android battery policies; they do not verify that a medicine was taken. Do not use the app as a safety monitor or mobility/navigation replacement.
+The live captions are on-demand and require the microphone permission plus a compatible Android speech-recognition service; they are not guaranteed to work offline. SMS and calls are prepared in the Android system apps and require the user to review and confirm. Live QR/barcode scanning, contact-name dialing, a limited WhatsApp message handoff, and SOS dialer workflow have been added to the source but still require automated build and real-device verification. Obstacle awareness is only generic object/scene labelling and is not reliable obstacle detection. Doorbell/siren/alarm classification and full hands-free control inside arbitrary apps are not implemented. Captions remain on-demand and depend on Android speech recognition. Medication reminders are basic daily notifications and may be delayed by Android battery policies; they do not verify that a medicine was taken. Do not use the app as a safety monitor or mobility/navigation replacement.
