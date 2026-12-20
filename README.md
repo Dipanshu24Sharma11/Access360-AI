@@ -14,7 +14,7 @@ Platform: Android
 - **Live text reading:** periodically runs OCR on camera frames and speaks newly detected text.
 - **Photo text reader:** select a saved image and extract printed text.
 - **Voice output:** Android Text-to-Speech in Hindi or English, subject to installed voice data.
-- **Voice commands:** start/stop assistance, repeat the last description, and switch language.
+- **Voice commands:** start/stop assistance, repeat the last description, switch Hindi/English, request help, open Android Settings/Camera, open installed launcher apps by spoken name, and open the phone dialer with a spoken number for user confirmation.
 - **No account required:** the app opens directly.
 
 ## Build the debug APK
@@ -45,3 +45,8 @@ Prototype source code is in development. A successful automated build and hands-
 ## Accessibility roadmap
 
 The planned expansion for visual and hearing accessibility—including live captions, optional visual/vibration alerts, QR/document reading, accessible controls, privacy requirements, and safety limits—is tracked in [ACCESSIBILITY_ROADMAP.md](ACCESSIBILITY_ROADMAP.md). Roadmap items are not claimed as implemented until they have been coded and tested on real devices.
+
+
+## Voice actions (prototype)
+
+The voice-command prototype supports bilingual help, opening matching installed launcher apps by name, opening Android Settings/Camera, and preparing a phone number in the system dialer. It does not place calls automatically. Recognition depends on the Android speech-recognition service and device language support. This is not a full Google Assistant replacement: messaging, payments, emergency calls, arbitrary app workflows, and privileged system actions are not supported.
