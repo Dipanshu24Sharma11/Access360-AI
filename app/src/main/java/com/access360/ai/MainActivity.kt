@@ -426,15 +426,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     if (label != lastSpokenLabel || nowMs - lastSpokenAt > 8000L) {
                         lastSpokenLabel = label
                         lastSpokenAt = nowMs
-                        val box = best.boundingBox
-                        val position = if (box != null) {
-                            val center = box.centerX().toFloat() / input.width.toFloat()
-                            when {
-                                center < 0.36f -> if (isHindi) "कैमरे के बाईं ओर" else "on the left side of the camera view"
-                                center > 0.64f -> if (isHindi) "कैमरे के दाईं ओर" else "on the right side of the camera view"
-                                else -> if (isHindi) "कैमरे के बीच में" else "near the centre of the camera view"
-                            }
-                        } else ""
+                        val position = if (isHindi) "कैमरे के दृश्य में" else "in the camera view"
                         val description = if (isHindi)
                             "संभावित वस्तु या रुकावट: ${label}। ${position}। दूरी और सुरक्षित रास्ते की पुष्टि नहीं हो सकती।"
                         else
