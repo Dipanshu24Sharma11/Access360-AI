@@ -526,17 +526,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }
         detector.process(input).addOnSuccessListener { objects ->
-            val item = objects.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
-            if (item != null) {
+            val observations = objects.sortedByDescending { it.boundingBox.width() * it.boundingBox.height() }.take(3).map { item ->
                 val label = item.labels.maxByOrNull { it.confidence }?.let { if (it.confidence >= 0.55f) it.text else null } ?: if (isHindi) "वस्तु" else "object"
                 val x = item.boundingBox.centerX()
-                val zone = if (x < proxy.width / 3f) { if (isHindi) "बाईं ओर" else "left side" } else if (x > proxy.width * 2f / 3f) { if (isHindi) "दाईं ओर" else "right side" } else { if (isHindi) "बीच में" else "centre" }
-                val key = label + "_" + zone
+                val zone = if (x < proxy.width / 3f) { if (isHindi) "बाईं ओर" else "left" } else if (x > proxy.width * 2f / 3f) { if (isHindi) "दाईं ओर" else "right" } else { if (isHindi) "बीच में" else "centre" }
+                label + "-" + zone
+            }
+            if (observations.isNotEmpty()) {
+                val key = observations.joinToString("|")
                 val nowMs = System.currentTimeMillis()
                 if (key != lastSpokenLabel || nowMs - lastSpokenAt > 6500L) {
                     lastSpokenLabel = key
                     lastSpokenAt = nowMs
-                    val description = if (isHindi) "कैमरे की छवि में ${zone} एक ${label} दिख रही है। इसकी दूरी या रास्ते की सुरक्षा पता नहीं है।" else "A ${label} appears on the ${zone} of the camera image. Its distance and path safety are unknown."
+                    val description = if (isHindi) "कैमरे की छवि में: " + observations.joinToString(", ") + "। दूरी या सुरक्षित रास्ते की पुष्टि नहीं हो सकती।" else "In the camera image: " + observations.joinToString(", ") + ". Distance and route safety are unknown."
                     runOnUiThread { latestDescription = description; descriptionView.text = description; if (isAssistanceRunning) speak(description) }
                 }
             }
@@ -588,13 +590,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(text: String) {
-        val locale = if (isHindi) Locale("hi", "IN") else Locale.US
-        val result = tts?.setLanguage(locale)
-        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-            showMessage(if (isHindi) "इस भाषा की आवाज़ इंस्टॉल नहीं है।" else "The selected voice is not installed.")
-            return
-        }
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "access360-guidance")
+        val engine = tts ?: return
+        chooseMaleVoice(false)
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "access360-guidance")
     }
 
     private fun listenForCommand() {
