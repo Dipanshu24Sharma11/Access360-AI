@@ -86,10 +86,6 @@ class AccessRecognitionService : RecognitionService(), RecognitionListener {
     override fun onPartialResults(partialResults: Bundle?) {
         activeCallback?.partialResults(partialResults)
     }
-    override fun onEvent(eventType: Int, params: Bundle?) {
-        activeCallback?.event(eventType, params)
-    }
-
     override fun onDestroy() {
         stopAndRelease()
         super.onDestroy()
