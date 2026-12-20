@@ -483,6 +483,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         isCaptionsRunning = false
         captionHandler.removeCallbacksAndMessages(null)
         speechRecognizer?.cancel()
+        speechRecognizer?.destroy()
         speechRecognizer = null
         captionsButton.text = if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions"
         statusView.text = if (isHindi) "कैप्शन बंद हैं" else "Captions are off"
