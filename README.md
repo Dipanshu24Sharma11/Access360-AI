@@ -2,6 +2,8 @@
 
 ## Hackathon submission pack
 
+- [Advanced product specification and engineering roadmap](ADVANCED_PRODUCT_SPEC.md)
+
 - [Submission brief](HACKATHON_SUBMISSION.md)
 - [3-minute demo script](DEMO_SCRIPT.md)
 - [Physical-device test checklist](TEST_CHECKLIST.md)
