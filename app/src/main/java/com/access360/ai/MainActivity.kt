@@ -546,7 +546,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 speak(if (isHindi)
                     "आप कह सकते हैं: सहायता शुरू करो, कैप्शन शुरू करो, QR स्कैन करो, SOS, किसी कॉन्टैक्ट को कॉल करो, व्हाट्सएप नंबर और मैसेज बोलो, आखिरी जानकारी दोहराओ, हिंदी या अंग्रेज़ी चुनो, या ऐप का नाम बोलकर खोलो।"
                 else
-                    "You can say: start assistance, start captions, scan QR, SOS, call a contact by name, WhatsApp followed by a number and message, repeat, switch language, or open an app by name.")
+                    "You can say: start assistance, scroll up or down, go to top or bottom, start captions, scan QR, SOS, call a contact by name, repeat, switch language, or open an app by name.")
             }
             (normalized.contains("sos") || normalized.contains("emergency") || normalized.contains("इमरजेंसी") || normalized.contains("आपातकाल")) -> startSos()
             (normalized.contains("whatsapp") || normalized.contains("व्हाट्सएप")) && numberMatch != null -> {
