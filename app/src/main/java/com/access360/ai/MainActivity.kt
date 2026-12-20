@@ -64,6 +64,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var lastOcrAt = 0L
     private var lastOcrText = ""
     private var latestDescription = ""
+    private var geminiApiKey: String? = null
+    private lateinit var geminiButton: Button
     private var speechRecognizer: SpeechRecognizer? = null
     private var isCaptionsRunning = false
     private var pendingCaptionsStart = false
@@ -300,7 +302,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         listOf(commandButton, screenReadButton, repeatButton, readButton, qrButton, voiceButton, sosButton).forEach {
             toolsPanel.addView(it, matchWidth())
         }
+
         root.addView(toolsPanel, matchWidth())
+
+        root.addView(sectionTitle(if (isHindi) "Gemini AI से पूछें" else "ASK GEMINI AI"))
+        val geminiPanel = panel()
+        geminiButton = button(if (isHindi) "✨ Gemini से सवाल पूछें" else "✨ Ask Gemini about the scene") {
+            openGeminiAssistant()
+        }.apply {
+            background = rounded(0xFF5B4B9A.toInt(), 16)
+            setTextColor(0xFFFFFFFF.toInt())
+            minHeight = 62
+        }
+        val geminiNote = TextView(this).apply {
+            text = if (isHindi) "Gemini को फोन की ML Kit पहचान से मिला टेक्स्ट विवरण भेजा जाएगा। कैमरे की असली तस्वीर अभी Gemini को नहीं भेजी जाती।"
+                else "Gemini receives the text scene summary detected on-device by ML Kit. The actual camera image is not sent in this version."
+            textSize = 13f
+            setTextColor(0xFF425466.toInt())
+            setPadding(2, 8, 2, 2)
+        }
+        geminiPanel.addView(geminiButton, matchWidth())
+        geminiPanel.addView(geminiNote, matchWidth())
+        root.addView(geminiPanel, matchWidth())
 
         root.addView(sectionTitle(if (isHindi) "लाइव कैप्शन" else "LIVE CAPTIONS"))
         val captionsPanel = panel()
@@ -450,6 +473,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         descriptionView.text = welcomeText()
         commandButton.text = if (isHindi) "🎙  आवाज़ से कमांड दें" else "🎙  Speak a command"
+        geminiButton.text = if (isHindi) "✨ Gemini से सवाल पूछें" else "✨ Ask Gemini about the scene"
         screenReadButton.text = if (isHindi) "📖  स्क्रीन रीडर चालू करें" else "📖  Enable screen reading"
         repeatButton.text = if (isHindi) "🔊  आखिरी जानकारी दोहराएँ" else "🔊  Repeat last description"
         readButton.text = if (isHindi) "📝  तस्वीर से टेक्स्ट पढ़ें" else "📝  Read text from an image"
@@ -591,6 +615,113 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         startButton.text = if (isHindi) "सहायता शुरू करें" else "Start assistance"
         statusView.text = if (isHindi) "कैमरा बंद है" else "Camera is off"
         speak(if (isHindi) "लाइव सहायता बंद है।" else "Live assistance is off.")
+    }
+
+
+    private fun openGeminiAssistant() {
+        if (geminiApiKey.isNullOrBlank()) {
+            val keyInput = EditText(this).apply {
+                hint = "Paste Gemini API key"
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setSingleLine(true)
+            }
+            AlertDialog.Builder(this)
+                .setTitle(if (isHindi) "Gemini API Key जोड़ें" else "Add Gemini API key")
+                .setMessage(if (isHindi) "Key केवल अपने फोन में डालें। इसे चैट या GitHub में साझा न करें। यह ऐप इसे केवल इस रन के लिए मेमोरी में रखेगा।"
+                    else "Enter the key on your own phone only. Do not share it in chat or GitHub. It is kept in memory for this app session only.")
+                .setView(keyInput)
+                .setNegativeButton(if (isHindi) "रद्द करें" else "Cancel", null)
+                .setPositiveButton(if (isHindi) "आगे बढ़ें" else "Continue") { _, _ ->
+                    val entered = keyInput.text.toString().trim()
+                    if (entered.length < 20) showMessage(if (isHindi) "API key सही नहीं लग रही।" else "That API key looks too short.")
+                    else { geminiApiKey = entered; showGeminiQuestionDialog() }
+                }.show()
+        } else showGeminiQuestionDialog()
+    }
+
+    private fun showGeminiQuestionDialog() {
+        val questionInput = EditText(this).apply {
+            hint = if (isHindi) "जैसे: मेरे सामने क्या दिख रहा है?" else "For example: What is in front of me?"
+            minLines = 2
+            maxLines = 4
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (isHindi) "Gemini से पूछें" else "Ask Gemini")
+            .setView(questionInput)
+            .setNegativeButton(if (isHindi) "रद्द करें" else "Cancel", null)
+            .setPositiveButton(if (isHindi) "भेजें" else "Send") { _, _ ->
+                val question = questionInput.text.toString().trim()
+                if (question.isNotBlank()) sendGeminiQuestion(question)
+            }.show()
+    }
+
+    private fun sendGeminiQuestion(question: String) {
+        val key = geminiApiKey ?: run { openGeminiAssistant(); return }
+        val scene = latestDescription.ifBlank {
+            if (isHindi) "कैमरे से अभी कोई दृश्य विवरण उपलब्ध नहीं है।" else "No current camera scene summary is available."
+        }
+        val language = if (isHindi) "Hindi" else "English"
+        val prompt = "You are Access360 AI, an accessibility assistant. Reply in $language, clearly and briefly. " +
+            "Use the on-device scene summary as context, but do not pretend you saw the actual image. " +
+            "Never claim a path is safe or estimate distance from this summary. Remind users to keep using established mobility aids. " +
+            "On-device scene summary: $scene\nUser question: $question"
+        geminiButton.isEnabled = false
+        statusView.text = if (isHindi) "Gemini से जवाब माँग रहे हैं…" else "Waiting for Gemini…"
+        Thread {
+            var answer: String? = null
+            var failure: String? = null
+            try {
+                val payload = org.json.JSONObject().put("model", "gemini-3.8-flash").put("input", prompt).put("store", false)
+                val connection = (java.net.URL("https://generativelanguage.googleapis.com/v1beta/interactions").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 45000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("x-goog-api-key", key)
+                }
+                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code in 200..299) {
+                    val json = org.json.JSONObject(responseText)
+                    answer = json.optString("output_text").takeIf { it.isNotBlank() }
+                    if (answer.isNullOrBlank()) {
+                        val steps = json.optJSONArray("steps")
+                        val pieces = mutableListOf<String>()
+                        if (steps != null) for (i in 0 until steps.length()) {
+                            val content = steps.optJSONObject(i)?.optJSONArray("content") ?: continue
+                            for (j in 0 until content.length()) {
+                                val part = content.optJSONObject(j) ?: continue
+                                part.optString("text").takeIf { it.isNotBlank() }?.let { pieces.add(it) }
+                            }
+                        }
+                        answer = pieces.joinToString("\n").takeIf { it.isNotBlank() }
+                    }
+                    if (answer.isNullOrBlank()) failure = if (isHindi) "Gemini का जवाब खाली आया।" else "Gemini returned an empty response."
+                } else {
+                    failure = when (code) {
+                        400, 401, 403 -> if (isHindi) "API key या API access में समस्या है। AI Studio में जाँचें।" else "API key or API access problem. Check AI Studio."
+                        429 -> if (isHindi) "Gemini की usage limit पूरी हो गई है। बाद में कोशिश करें।" else "Gemini usage limit reached. Try again later."
+                        else -> "Gemini request failed (HTTP $code)."
+                    }
+                }
+                connection.disconnect()
+            } catch (_: Exception) {
+                failure = if (isHindi) "इंटरनेट या Gemini सेवा उपलब्ध नहीं है।" else "Internet or Gemini service is unavailable."
+            }
+            runOnUiThread {
+                geminiButton.isEnabled = true
+                val result = answer ?: failure ?: if (isHindi) "जवाब नहीं मिला।" else "No response received."
+                statusView.text = if (answer != null) (if (isHindi) "Gemini का जवाब आ गया" else "Gemini replied") else result
+                if (answer != null) {
+                    latestDescription = result
+                    descriptionView.text = result
+                } else showMessage(result)
+                speak(result)
+            }
+        }.start()
     }
 
     private fun speak(text: String) {
