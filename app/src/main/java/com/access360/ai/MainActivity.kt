@@ -499,7 +499,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         isCaptionsRunning = true
         captionsButton.text = if (isHindi) "लाइव कैप्शन बंद करें" else "Stop live captions"
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
+        speechRecognizer = (if (android.os.Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {\n            SpeechRecognizer.createOnDeviceSpeechRecognizer(this)\n        } else {\n            SpeechRecognizer.createSpeechRecognizer(this)\n        }).also { recognizer ->
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     statusView.text = if (isHindi) "कैप्शन सुन रहे हैं…" else "Listening for captions…"
