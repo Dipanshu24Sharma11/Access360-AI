@@ -2,6 +2,7 @@ package com.access360.ai
 
 import android.os.Bundle
 import android.service.voice.VoiceInteractionService
+import android.util.Log
 
 /**
  * System entry point when Access360 AI is selected as the device's digital assistant.
@@ -10,6 +11,11 @@ import android.service.voice.VoiceInteractionService
 class AccessVoiceInteractionService : VoiceInteractionService() {
     override fun onReady() {
         super.onReady()
+        Log.i(TAG, "Access360 VoiceInteractionService is ready")
+    }
+
+    companion object {
+        private const val TAG = "Access360Assistant"
     }
 
     fun showAccessSession() {
