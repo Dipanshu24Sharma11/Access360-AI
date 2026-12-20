@@ -75,6 +75,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private lateinit var captionsButton: Button
     private lateinit var captionsView: TextView
 
+    private val notificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted && android.os.Build.VERSION.SDK_INT >= 33) {
+            showMessage(if (isHindi) "नोटिफिकेशन अनुमति बंद है; रिमाइंडर सूचना नहीं दिख पाएगी।" else "Notifications are disabled; reminder alerts may not appear.")
+        }
+    }
+
     private val cameraPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -228,6 +236,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             qrPicker.launch("image/*")
         }
         val medicationButton = button(if (isHindi) "दवा का रिमाइंडर सेट करें" else "Set medication reminder") {
+            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
             showMedicationReminderDialog()
         }
 
