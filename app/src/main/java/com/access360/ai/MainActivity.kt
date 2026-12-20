@@ -960,6 +960,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             chooseMaleVoice(false)
+            speak(if (isHindi)
+                "Access360 खुल गया है। बताइए, आप क्या करना चाहते हैं?"
+            else
+                "Access360 is ready. What would you like to do?")
         }
     }
 
