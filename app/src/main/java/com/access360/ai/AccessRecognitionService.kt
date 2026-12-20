@@ -21,7 +21,7 @@ class AccessRecognitionService : RecognitionService(), RecognitionListener {
         activeCallback = callback
         val provider = findExternalRecognitionProvider()
         if (provider == null) {
-            callback.error(SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
+            callback.error(SpeechRecognizer.ERROR_CLIENT)
             activeCallback = null
             return
         }
@@ -51,7 +51,7 @@ class AccessRecognitionService : RecognitionService(), RecognitionListener {
 
     private fun findExternalRecognitionProvider(): ComponentName? {
         val query = Intent(RecognitionService.SERVICE_INTERFACE)
-        return packageManager.queryIntentServices(query, PackageManager.MATCH_DEFAULT_ONLY)
+        return packageManager.queryIntentServices(query, 0)
             .asSequence()
             .mapNotNull { it.serviceInfo }
             .firstOrNull { it.packageName != packageName }
