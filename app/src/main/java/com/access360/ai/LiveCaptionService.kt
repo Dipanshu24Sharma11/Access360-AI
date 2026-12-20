@@ -23,6 +23,9 @@ class LiveCaptionService : Service(), RecognitionListener {
     private val handler = Handler(Looper.getMainLooper())
     private var language = "en-IN"
     private var stopping = false
+    private var restartScheduled = false
+    private var restartDelayMs = 1200L
+    private var lastPublishedCaption = ""
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -33,7 +36,7 @@ class LiveCaptionService : Service(), RecognitionListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        if (intent?.action == ACTION_STOP) { stopping = true; handler.removeCallbacksAndMessages(null); stopSelf(); return START_NOT_STICKY }
         language = intent?.getStringExtra(EXTRA_LANGUAGE) ?: language
         val stopIntent = Intent(this, LiveCaptionService::class.java).setAction(ACTION_STOP)
         val stopPending = PendingIntent.getService(this, 4102, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -68,6 +71,7 @@ class LiveCaptionService : Service(), RecognitionListener {
 
     private fun startChunk() {
         if (stopping) return
+        restartScheduled = false
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
@@ -79,21 +83,37 @@ class LiveCaptionService : Service(), RecognitionListener {
     }
 
     private fun publishCaption(text: String?) {
-        if (text.isNullOrBlank()) return
+        if (text.isNullOrBlank() || text == lastPublishedCaption) return
+        lastPublishedCaption = text
         getSharedPreferences("access360_captions", MODE_PRIVATE).edit().putString("latest_caption", text).apply()
         sendBroadcast(Intent(ACTION_CAPTION).setPackage(packageName).putExtra(EXTRA_CAPTION, text))
     }
 
-    private fun scheduleRestart() { if (!stopping) handler.postDelayed({ startChunk() }, 650L) }
-    override fun onReadyForSpeech(params: Bundle?) {}
+    private fun scheduleRestart() {
+        if (stopping || restartScheduled) return
+        restartScheduled = true
+        val delay = restartDelayMs
+        restartDelayMs = (restartDelayMs * 2).coerceAtMost(8000L)
+        handler.postDelayed({ if (!stopping) startChunk() }, delay)
+    }
+    override fun onReadyForSpeech(params: Bundle?) { restartDelayMs = 1200L }
     override fun onBeginningOfSpeech() {}
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
     override fun onEndOfSpeech() {}
-    override fun onError(error: Int) { scheduleRestart() }
+    override fun onError(error: Int) {
+        if (stopping) return
+        if (error == SpeechRecognizer.ERROR_CLIENT) {
+            stopping = true
+            stopSelf()
+        } else {
+            scheduleRestart()
+        }
+    }
     override fun onResults(results: Bundle?) {
         val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
         publishCaption(text)
+        restartDelayMs = 1200L
         scheduleRestart()
     }
     override fun onPartialResults(partialResults: Bundle?) {
