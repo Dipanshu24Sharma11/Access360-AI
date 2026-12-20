@@ -2,63 +2,68 @@ package com.access360.ai
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.speech.tts.TextToSpeech
-import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.Locale
 
 /**
- * Announces only the item the user moves accessibility focus to.
- * It deliberately does not dump/read the whole screen whenever content changes,
- * and ignores Access360's own screen so the app's welcome prompt is not repeated.
+ * Does not announce focus changes or screen updates automatically.
+ * It reads the active screen only after an explicit Access360 read-screen command.
+ * Password and editable fields are excluded.
  */
 class ScreenReaderService : AccessibilityService(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
-    private var lastText = ""
-    private var lastSpokenAt = 0L
+
+    private val readRequest = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ACTION_READ_SCREEN) readActiveScreen()
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         serviceInfo = serviceInfo.apply {
-            eventTypes = AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED or
-                AccessibilityEvent.TYPE_VIEW_FOCUSED or
-                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            eventTypes = 0
             feedbackType = AccessibilityServiceInfo.FEEDBACK_SPOKEN
-            flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
-            notificationTimeout = 150
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            notificationTimeout = 0
         }
         tts = TextToSpeech(this, this)
+        registerReceiver(readRequest, IntentFilter(ACTION_READ_SCREEN))
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null) return
-        if (event.packageName?.toString() == packageName) return
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            lastText = ""
+    private fun readActiveScreen() {
+        val root = rootInActiveWindow
+        if (root == null) {
+            tts?.speak("स्क्रीन की जानकारी उपलब्ध नहीं है।", TextToSpeech.QUEUE_FLUSH, null, "screen-empty")
             return
         }
-        if (event.eventType != AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED &&
-            event.eventType != AccessibilityEvent.TYPE_VIEW_FOCUSED) return
+        val parts = mutableListOf<String>()
+        collectReadableText(root, parts)
+        val result = parts.distinct().joinToString(". ").take(2500)
+        val output = if (result.isBlank()) "इस स्क्रीन पर पढ़ने योग्य जानकारी नहीं मिली।" else result
+        tts?.speak(output, TextToSpeech.QUEUE_FLUSH, null, "screen-on-demand")
+        root.recycle()
+    }
 
-        val node = event.source
-        if (node != null && (node.isPassword || node.isEditable)) return
-        val text = buildString {
-            node?.text?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { append(it) }
-            node?.contentDescription?.toString()?.trim()?.takeIf { it.isNotBlank() && it != toString() }?.let {
-                if (isNotEmpty()) append(". ")
-                append(it)
-            }
-            if (isEmpty()) {
-                event.text.joinToString(" ").trim().takeIf { it.isNotBlank() }?.let { append(it) }
-            }
-        }.take(300).trim()
+    private fun collectReadableText(node: AccessibilityNodeInfo, output: MutableList<String>) {
+        if (node.isPassword || node.isEditable) return
+        node.text?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { output.add(it) }
+        node.contentDescription?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { output.add(it) }
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            collectReadableText(child, output)
+            child.recycle()
+            if (output.sumOf { it.length } > 2500) break
+        }
+    }
 
-        if (text.isBlank() || text == lastText) return
-        val now = System.currentTimeMillis()
-        if (now - lastSpokenAt < 350L) return
-        lastText = text
-        lastSpokenAt = now
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "access360-focused-item")
+    override fun onAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent?) {
+        // Intentionally silent: never narrate changing screens or focused controls.
     }
 
     override fun onInterrupt() {
@@ -73,8 +78,13 @@ class ScreenReaderService : AccessibilityService(), TextToSpeech.OnInitListener 
     }
 
     override fun onDestroy() {
+        try { unregisterReceiver(readRequest) } catch (_: Exception) {}
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_READ_SCREEN = "com.access360.ai.READ_SCREEN_ON_REQUEST"
     }
 }
