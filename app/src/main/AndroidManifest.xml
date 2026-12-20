@@ -33,6 +33,22 @@
         <receiver android:name=".MedicationReminderReceiver" android:exported="false" />
         <service android:name=".LiveCaptionService" android:exported="false" android:foregroundServiceType="microphone" />
         <service
+            android:name=".AccessVoiceInteractionService"
+            android:label="Access360 AI"
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/voice_interaction_service" />
+        </service>
+        <service
+            android:name=".AccessVoiceInteractionSessionService"
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            android:exported="true" />
+        <service
             android:name=".ScreenReaderService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true"
