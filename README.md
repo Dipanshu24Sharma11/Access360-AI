@@ -40,3 +40,8 @@ Image labels and OCR can be wrong, delayed, or unavailable in poor lighting. A l
 ## Project status
 
 Prototype source code is in development. A successful automated build and hands-on device testing are required before calling this release ready.
+
+
+## Accessibility roadmap
+
+The planned expansion for visual and hearing accessibility—including live captions, optional visual/vibration alerts, QR/document reading, accessible controls, privacy requirements, and safety limits—is tracked in [ACCESSIBILITY_ROADMAP.md](ACCESSIBILITY_ROADMAP.md). Roadmap items are not claimed as implemented until they have been coded and tested on real devices.
