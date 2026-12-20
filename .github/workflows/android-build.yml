@@ -2,7 +2,7 @@ name: Build Access360 AI APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/hey-access-assistant" ]
   workflow_dispatch:
 
 permissions:
