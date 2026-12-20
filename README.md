@@ -1,5 +1,16 @@
 # Access360 AI
 
+## Hackathon submission pack
+
+- [Submission brief](HACKATHON_SUBMISSION.md)
+- [3-minute demo script](DEMO_SCRIPT.md)
+- [Physical-device test checklist](TEST_CHECKLIST.md)
+- [Technical architecture](TECHNICAL_ARCHITECTURE.md)
+- [Accessibility roadmap](ACCESSIBILITY_ROADMAP.md)
+
+**Important:** This is an experimental Android prototype. Implemented features and planned work are distinguished in the submission brief. Gemini API integration and reliable mobility-grade obstacle detection are not currently implemented.
+
+
 **An Android accessibility assistant prototype** for the ATLAS Hackathon — TC3: Accessible Everything.
 
 Team: Dipanshu Sharma and Anshul Pathania  
