@@ -496,10 +496,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 getSharedPreferences("access360_settings", MODE_PRIVATE).edit().putBoolean("auto_monitor_enabled", true).apply()
                 startButton.text = if (isHindi) "सहायता बंद करें" else "Stop assistance"
                 statusView.text = if (isHindi) "लाइव कैमरा चालू है" else "Live camera is on"
-                speak(if (isHindi)
-                    "लाइव दृश्य विवरण शुरू है। याद रखें, यह सुरक्षित रास्ते की गारंटी नहीं देता। अपनी सफेद छड़ी का उपयोग जारी रखें।"
-                else
-                    "Live scene descriptions are on. This does not guarantee a safe path. Continue using your white cane.")
+                // Keep camera startup quiet; only announce newly detected scene information.
             } catch (_: Exception) {
                 cameraStartPending = false
                 isAssistanceRunning = false
@@ -653,7 +650,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         statusView.text = if (isHindi) "कैप्शन बंद हैं" else "Captions are off"
     }
     private fun handleVoiceCommand(command: String) {
-        val normalized = command.lowercase(Locale.ROOT).trim().map { ch ->
+        val cleanedCommand = command.lowercase(Locale.ROOT).trim()
+            .replace(Regex("^(hey\\s+)?(access\\s*360|access360|एक्सेस\\s*360|एक्सेस\\s*थ्री\\s*सिक्स्टी)[,\\s:!-]*"), "")
+            .trim()
+        val normalized = cleanedCommand.map { ch ->
             when (ch) {
                 '०' -> '0'; '१' -> '1'; '२' -> '2'; '३' -> '3'; '४' -> '4'
                 '५' -> '5'; '६' -> '6'; '७' -> '7'; '८' -> '8'; '९' -> '9'
@@ -874,23 +874,42 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun openInstalledApp(requestedName: String) {
+        val name = requestedName.lowercase(Locale.ROOT).trim()
+            .removePrefix("the ").replace(" app", "").replace(" ऐप", "").trim()
+        val knownPackages = when {
+            name.contains("whatsapp") || name.contains("व्हाट्सएप") -> listOf("com.whatsapp", "com.whatsapp.w4b")
+            name.contains("youtube") || name.contains("यूट्यूब") -> listOf("com.google.android.youtube")
+            name == "google" || name.contains("गूगल") -> listOf("com.google.android.googlequicksearchbox")
+            name.contains("chrome") || name.contains("क्रोम") -> listOf("com.android.chrome")
+            name.contains("maps") || name.contains("मैप") -> listOf("com.google.android.apps.maps")
+            name.contains("gmail") -> listOf("com.google.android.gm")
+            else -> emptyList()
+        }
         try {
+            for (pkg in knownPackages) {
+                val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+                if (launchIntent != null) {
+                    startActivity(launchIntent)
+                    speak(if (isHindi) "ऐप खोल रहे हैं।" else "Opening app.")
+                    return
+                }
+            }
             val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val matches = packageManager.queryIntentActivities(launcherIntent, 0)
             val match = matches.firstOrNull { info ->
-                info.loadLabel(packageManager).toString().lowercase(Locale.ROOT).contains(requestedName)
+                val label = info.loadLabel(packageManager).toString().lowercase(Locale.ROOT)
+                label.contains(name) || name.contains(label)
             }
-            if (match == null) {
-                speak(if (isHindi) "यह ऐप नहीं मिला। ऐप का नाम फिर से बोलें।" else "I could not find that app. Please say its name again.")
+            if (match != null) {
+                val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setClassName(match.activityInfo.packageName, match.activityInfo.name)
+                startActivity(launch)
+                speak(if (isHindi) "ऐप खोल रहे हैं।" else "Opening app.")
                 return
             }
-            val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(
-                match.activityInfo.packageName, match.activityInfo.name
-            )
-            startActivity(launch)
-            speak(if (isHindi) "${match.loadLabel(packageManager)} खोल रहे हैं।" else "Opening ${match.loadLabel(packageManager)}.")
+            speak(if (isHindi) "यह ऐप इंस्टॉल नहीं मिला। Play Store से इंस्टॉल करें या ऐप का सही नाम बोलें।" else "That app does not appear to be installed. Install it or say its exact name.")
         } catch (_: Exception) {
-            speak(if (isHindi) "ऐप नहीं खुल पाया।" else "Could not open that app.")
+            speak(if (isHindi) "ऐप नहीं खुल पाया। फोन में ऐप इंस्टॉल है या नहीं जाँचें।" else "Could not open the app. Check whether it is installed.")
         }
     }
     private fun showMessage(message: String) =
