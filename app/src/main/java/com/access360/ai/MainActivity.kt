@@ -644,7 +644,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             (normalized.contains("whatsapp") || normalized.contains("व्हाट्सएप")) -> speak(if (isHindi) "व्हाट्सएप, नंबर, मैसेज, फिर संदेश के शब्द बोलें।" else "Say WhatsApp, the number, message, then the message text.")
             normalized.contains("caption") || normalized.contains("कैप्शन") || normalized.contains("लाइव लिख") -> {
-                if (isCaptionsRunning) stopLiveCaptions() else startLiveCaptions()
+                if (normalized.contains("stop") || normalized.contains("बंद")) stopLiveCaptions() else if (isCaptionsRunning) stopLiveCaptions() else startLiveCaptions()
             }
             normalized.contains("read") || normalized.contains("text") || normalized.contains("पढ़") -> imagePicker.launch("image/*")
             normalized.contains("hindi") || normalized.contains("हिंदी") -> {
