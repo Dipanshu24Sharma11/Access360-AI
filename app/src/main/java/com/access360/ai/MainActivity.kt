@@ -895,7 +895,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         ).orEmpty()
         val component = android.content.ComponentName(this, ScreenReaderService::class.java).flattenToString()
         if (enabled.contains(component, ignoreCase = true)) {
-            speak(if (isHindi) "स्क्रीन रीडर चालू है। अब दूसरी ऐप खोलें; स्क्रीन का टेक्स्ट अपने-आप पढ़ा जाएगा।" else "Screen reader is enabled. Open another app and its visible text will be read aloud.")
+            speak(if (isHindi) "स्क्रीन रीडर चालू है। अब जिस आइटम पर जाएँगे, वही पढ़ा जाएगा।" else "Screen reader is enabled. It will read only the item you focus on.")
         } else {
             speak(if (isHindi) "स्क्रीन रीडर चालू करने के लिए अगली सेटिंग में Access360 Screen Reader चुनें और अनुमति दें।" else "In the next settings screen, select Access360 Screen Reader and allow it.")
         }
