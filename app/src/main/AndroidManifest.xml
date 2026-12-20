@@ -50,6 +50,15 @@
             android:permission="android.permission.BIND_VOICE_INTERACTION"
             android:exported="true" />
         <service
+            android:name=".AccessRecognitionService"
+            android:label="Access360 Speech Recognition"
+            android:permission="android.permission.BIND_SPEECH_RECOGNITION_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+        </service>
+        <service
             android:name=".ScreenReaderService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true"
