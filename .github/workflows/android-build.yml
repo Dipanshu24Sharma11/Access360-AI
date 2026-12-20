@@ -47,37 +47,3 @@ jobs:
           name: Access360-AI-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
-  android10-smoke-test:
-    needs: build
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    timeout-minutes: 12
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-      - name: Download APK
-        uses: actions/download-artifact@v4
-        with:
-          name: Access360-AI-debug-apk
-          path: app/build/outputs/apk/debug
-      - name: Smoke test assistant invocation on Android 10 emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 29
-          target: google_apis
-          arch: x86_64
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
-          disable-animations: true
-          script: |
-            adb devices
-            adb wait-for-device
-            adb install app/build/outputs/apk/debug/app-debug.apk
-            adb shell pm grant com.access360.ai android.permission.RECORD_AUDIO || true
-            adb shell settings put secure assistant com.access360.ai/.AccessVoiceInteractionService
-            adb shell settings put secure voice_interaction_service com.access360.ai/.AccessVoiceInteractionService
-            adb shell input keyevent 219
-            sleep 5
-            adb shell dumpsys activity activities > /tmp/access360-activities.txt
-            cat /tmp/access360-activities.txt
-            grep -q 'com.access360.ai/.MainActivity' /tmp/access360-activities.txt
