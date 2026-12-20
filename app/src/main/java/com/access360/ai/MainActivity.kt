@@ -80,6 +80,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private lateinit var startButton: Button
     private lateinit var languageButton: Button
     private lateinit var captionsButton: Button
+    private lateinit var commandButton: Button
+    private lateinit var repeatButton: Button
+    private lateinit var readButton: Button
+    private lateinit var qrButton: Button
+    private lateinit var voiceButton: Button
+    private lateinit var sosButton: Button
+    private lateinit var medicationButton: Button
     private lateinit var captionsView: TextView
     private var captionReceiverRegistered = false
     private val captionReceiver = object : android.content.BroadcastReceiver() {
@@ -267,20 +274,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         root.addView(sectionTitle(if (isHindi) "सहायक टूल" else "ASSISTIVE TOOLS"))
         val toolsPanel = panel()
-        val commandButton = button(if (isHindi) "🎙  आवाज़ से कमांड दें" else "🎙  Speak a command") { listenForCommand() }
-        val repeatButton = button(if (isHindi) "🔊  आखिरी जानकारी दोहराएँ" else "🔊  Repeat last description") {
+        commandButton = button(if (isHindi) "🎙  आवाज़ से कमांड दें" else "🎙  Speak a command") { listenForCommand() }
+        repeatButton = button(if (isHindi) "🔊  आखिरी जानकारी दोहराएँ" else "🔊  Repeat last description") {
             if (latestDescription.isNotBlank()) speak(latestDescription)
             else speak(if (isHindi) "अभी कोई विवरण उपलब्ध नहीं है।" else "No description is available yet.")
         }
-        val readButton = button(if (isHindi) "📝  तस्वीर से टेक्स्ट पढ़ें" else "📝  Read text from an image") { imagePicker.launch("image/*") }
-        val qrButton = button(if (isHindi) "▦  QR / बारकोड स्कैन" else "▦  Scan QR / barcode") {
+        readButton = button(if (isHindi) "📝  तस्वीर से टेक्स्ट पढ़ें" else "📝  Read text from an image") { imagePicker.launch("image/*") }
+        qrButton = button(if (isHindi) "▦  QR / बारकोड स्कैन" else "▦  Scan QR / barcode") {
             qrScannerEnabled = !qrScannerEnabled
             if (qrScannerEnabled) { lastScannedCode = ""; requestCameraAndStart() }
             speak(if (isHindi) (if (qrScannerEnabled) "लाइव QR स्कैन चालू है।" else "लाइव QR स्कैन बंद है।")
                 else (if (qrScannerEnabled) "Live QR scan is on." else "Live QR scan is off."))
         }
-        val voiceButton = button(if (isHindi) "🗣  आवाज़ सेटिंग" else "🗣  Voice settings") { chooseMaleVoice(true) }
-        val sosButton = button(if (isHindi) "🆘  SOS / इमरजेंसी कॉन्टैक्ट" else "🆘  SOS / Emergency contact") { startSos() }.apply {
+        voiceButton = button(if (isHindi) "🗣  आवाज़ सेटिंग" else "🗣  Voice settings") { chooseMaleVoice(true) }
+        sosButton = button(if (isHindi) "🆘  SOS / इमरजेंसी कॉन्टैक्ट" else "🆘  SOS / Emergency contact") { startSos() }.apply {
             background = rounded(0xFF9F2D36.toInt(), 16)
             setTextColor(0xFFFFFFFF.toInt())
         }
@@ -314,7 +321,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         root.addView(sectionTitle(if (isHindi) "अतिरिक्त" else "MORE"))
         val morePanel = panel()
-        val medicationButton = button(if (isHindi) "⏰  दवा का रिमाइंडर सेट करें" else "⏰  Set medication reminder") {
+        medicationButton = button(if (isHindi) "⏰  दवा का रिमाइंडर सेट करें" else "⏰  Set medication reminder") {
             if (android.os.Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -436,6 +443,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             if (isHindi) "सहायता शुरू करें" else "Start assistance"
         }
         descriptionView.text = welcomeText()
+        commandButton.text = if (isHindi) "🎙  आवाज़ से कमांड दें" else "🎙  Speak a command"
+        repeatButton.text = if (isHindi) "🔊  आखिरी जानकारी दोहराएँ" else "🔊  Repeat last description"
+        readButton.text = if (isHindi) "📝  तस्वीर से टेक्स्ट पढ़ें" else "📝  Read text from an image"
+        qrButton.text = if (isHindi) "▦  QR / बारकोड स्कैन" else "▦  Scan QR / barcode"
+        voiceButton.text = if (isHindi) "🗣  आवाज़ सेटिंग" else "🗣  Voice settings"
+        sosButton.text = if (isHindi) "🆘  SOS / इमरजेंसी कॉन्टैक्ट" else "🆘  SOS / Emergency contact"
+        medicationButton.text = if (isHindi) "⏰  दवा का रिमाइंडर सेट करें" else "⏰  Set medication reminder"
+        captionsView.text = if (isCaptionsRunning) captionsView.text else if (isHindi) "लाइव कैप्शन यहाँ दिखेंगे" else "Live captions will appear here"
         captionsButton.text = if (isCaptionsRunning) (if (isHindi) "लाइव कैप्शन बंद करें" else "Stop live captions") else (if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions")
         chooseMaleVoice(false)
         statusView.text = if (isAssistanceRunning)
