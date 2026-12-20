@@ -244,11 +244,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         captionsButton = button(if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions") {
             if (isCaptionsRunning) stopLiveCaptions() else startLiveCaptions()
         }
-        val qrButton = button(if (isHindi) "लाइव QR / बारकोड स्कैन शुरू करें" else "Start live QR / barcode scan") {
+        val qrButton = button(if (isHindi) "लाइव QR / बारकोड स्कैन टॉगल करें" else "Toggle live QR / barcode scan") {
             qrScannerEnabled = !qrScannerEnabled
             if (qrScannerEnabled) { lastScannedCode = ""; requestCameraAndStart() }
-            text = if (qrScannerEnabled) { if (isHindi) "लाइव QR स्कैन बंद करें" else "Stop live QR scan" }
-                else { if (isHindi) "लाइव QR / बारकोड स्कैन शुरू करें" else "Start live QR / barcode scan" }
             speak(if (isHindi) (if (qrScannerEnabled) "लाइव QR स्कैन चालू है।" else "लाइव QR स्कैन बंद है।")
                 else (if (qrScannerEnabled) "Live QR scan is on." else "Live QR scan is off."))
         }
