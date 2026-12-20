@@ -67,6 +67,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private var isCaptionsRunning = false
     private var pendingCaptionsStart = false
+    private var pendingWakeStart = false
+    private lateinit var wakeButton: Button
     private var pendingContactName = ""
     private var qrScannerEnabled = false
     private var lastScannedCode = ""
@@ -126,6 +128,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             if (pendingCaptionsStart) {
                 pendingCaptionsStart = false
                 startLiveCaptions()
+            } else if (pendingWakeStart) {
+                pendingWakeStart = false
+                startHeyAccess()
             } else launchVoiceCommand()
         } else {
             pendingCaptionsStart = false
@@ -193,6 +198,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         tts = TextToSpeech(this, this)
         buildScreen()
+        if (intent?.getBooleanExtra(HeyAccessService.EXTRA_WAKE_TRIGGERED, false) == true) {
+            Handler(Looper.getMainLooper()).postDelayed({ listenForCommand() }, 900)
+        }
     }
 
     private fun buildScreen() {
@@ -293,6 +301,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 else (if (qrScannerEnabled) "Live QR scan is on." else "Live QR scan is off."))
         }
         voiceButton = button(if (isHindi) "🗣  आवाज़ सेटिंग" else "🗣  Voice settings") { chooseMaleVoice(true) }
+        wakeButton = button(if (isHindi) "🎧  Hey Access चालू करें" else "🎧  Enable Hey Access") {
+            if (HeyAccessService.isRunning) stopHeyAccess() else {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    pendingWakeStart = true
+                    microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                } else startHeyAccess()
+            }
+        }
         sosButton = button(if (isHindi) "🆘  SOS / इमरजेंसी कॉन्टैक्ट" else "🆘  SOS / Emergency contact") { startSos() }.apply {
             background = rounded(0xFF9F2D36.toInt(), 16)
             setTextColor(0xFFFFFFFF.toInt())
@@ -302,6 +318,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             listOf(commandButton, screenReadButton),
             listOf(readButton, qrButton),
             listOf(repeatButton, voiceButton),
+            listOf(wakeButton),
             listOf(sosButton)
         )
         val tileColors = listOf(
@@ -497,6 +514,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         readButton.text = if (isHindi) "📝  तस्वीर से टेक्स्ट पढ़ें" else "📝  Read text from an image"
         qrButton.text = if (isHindi) "▦  QR / बारकोड स्कैन" else "▦  Scan QR / barcode"
         voiceButton.text = if (isHindi) "🗣  आवाज़ सेटिंग" else "🗣  Voice settings"
+        wakeButton.text = if (HeyAccessService.isRunning) (if (isHindi) "⏹  Hey Access बंद करें" else "⏹  Disable Hey Access") else (if (isHindi) "🎧  Hey Access चालू करें" else "🎧  Enable Hey Access")
         sosButton.text = if (isHindi) "🆘  SOS / इमरजेंसी कॉन्टैक्ट" else "🆘  SOS / Emergency contact"
         medicationButton.text = if (isHindi) "⏰  दवा का रिमाइंडर सेट करें" else "⏰  Set medication reminder"
         captionsView.text = if (isCaptionsRunning) captionsView.text else if (isHindi) "लाइव कैप्शन यहाँ दिखेंगे" else "Live captions will appear here"
@@ -691,6 +709,27 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         captionsButton.text = if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions"
         statusView.text = if (isHindi) "कैप्शन बंद हैं" else "Captions are off"
     }
+    private fun startHeyAccess() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            speak(if (isHindi) "स्पीच सेवा उपलब्ध नहीं है।" else "Speech recognition service is unavailable.")
+            return
+        }
+        try {
+            val serviceIntent = Intent(this, HeyAccessService::class.java).putExtra(HeyAccessService.EXTRA_LANGUAGE, if (isHindi) "hi-IN" else "en-IN")
+            ContextCompat.startForegroundService(this, serviceIntent)
+            getSharedPreferences("access360_settings", MODE_PRIVATE).edit().putBoolean("hey_access_enabled", true).apply()
+            wakeButton.text = if (isHindi) "⏹  Hey Access बंद करें" else "⏹  Disable Hey Access"
+            statusView.text = if (isHindi) "Hey Access सुन रहा है — रोकने के लिए नोटिफिकेशन का उपयोग करें" else "Hey Access is listening — use its notification to stop"
+        } catch (_: Exception) { speak(if (isHindi) "Hey Access शुरू नहीं हो पाया।" else "Could not start Hey Access.") }
+    }
+
+    private fun stopHeyAccess() {
+        stopService(Intent(this, HeyAccessService::class.java))
+        getSharedPreferences("access360_settings", MODE_PRIVATE).edit().putBoolean("hey_access_enabled", false).apply()
+        if (::wakeButton.isInitialized) wakeButton.text = if (isHindi) "🎧  Hey Access चालू करें" else "🎧  Enable Hey Access"
+        statusView.text = if (isHindi) "Hey Access बंद है" else "Hey Access is off"
+    }
+
     private fun handleVoiceCommand(command: String) {
         val cleanedCommand = command.lowercase(Locale.ROOT).trim()
             .replace(Regex("^(hey\\s+)?(access\\s*360|access360|एक्सेस\\s*360|एक्सेस\\s*थ्री\\s*सिक्स्टी)[,\\s:!-]*"), "")
@@ -1006,6 +1045,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (!latest.isNullOrBlank()) captionsView.text = latest
         isCaptionsRunning = LiveCaptionService.isRunning
         captionsButton.text = if (isCaptionsRunning) (if (isHindi) "लाइव कैप्शन बंद करें" else "Stop live captions") else (if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions")
+        if (::wakeButton.isInitialized) wakeButton.text = if (HeyAccessService.isRunning) (if (isHindi) "⏹  Hey Access बंद करें" else "⏹  Disable Hey Access") else (if (isHindi) "🎧  Hey Access चालू करें" else "🎧  Enable Hey Access")
         val autoMonitor = getSharedPreferences("access360_settings", MODE_PRIVATE).getBoolean("auto_monitor_enabled", false)
         if (autoMonitor && !isAssistanceRunning && !cameraStartPending) requestCameraAndStart()
     }
