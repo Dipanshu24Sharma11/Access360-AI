@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private lateinit var languageButton: Button
     private lateinit var captionsButton: Button
     private lateinit var commandButton: Button
+    private lateinit var screenReadButton: Button
     private lateinit var repeatButton: Button
     private lateinit var readButton: Button
     private lateinit var qrButton: Button
@@ -180,7 +181,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (spoken != null) handleVoiceCommand(spoken.lowercase(Locale.ROOT))
+        if (result.resultCode == RESULT_OK && !spoken.isNullOrBlank()) {
+            handleVoiceCommand(spoken.lowercase(Locale.ROOT))
+        } else {
+            speak(if (isHindi) "आवाज़ साफ़ नहीं मिली। माइक्रोफोन अनुमति और इंटरनेट या स्पीच सेवा जाँचें, फिर दोबारा कोशिश करें।" else "I couldn't hear a clear command. Check microphone permission and your speech service or internet, then try again.")
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -275,6 +280,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         root.addView(sectionTitle(if (isHindi) "सहायक टूल" else "ASSISTIVE TOOLS"))
         val toolsPanel = panel()
         commandButton = button(if (isHindi) "🎙  आवाज़ से कमांड दें" else "🎙  Speak a command") { listenForCommand() }
+        screenReadButton = button(if (isHindi) "📖  स्क्रीन रीडर चालू करें" else "📖  Enable screen reading") { openScreenReaderSettings() }
         repeatButton = button(if (isHindi) "🔊  आखिरी जानकारी दोहराएँ" else "🔊  Repeat last description") {
             if (latestDescription.isNotBlank()) speak(latestDescription)
             else speak(if (isHindi) "अभी कोई विवरण उपलब्ध नहीं है।" else "No description is available yet.")
@@ -291,7 +297,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             background = rounded(0xFF9F2D36.toInt(), 16)
             setTextColor(0xFFFFFFFF.toInt())
         }
-        listOf(commandButton, repeatButton, readButton, qrButton, voiceButton, sosButton).forEach {
+        listOf(commandButton, screenReadButton, repeatButton, readButton, qrButton, voiceButton, sosButton).forEach {
             toolsPanel.addView(it, matchWidth())
         }
         root.addView(toolsPanel, matchWidth())
@@ -444,6 +450,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         descriptionView.text = welcomeText()
         commandButton.text = if (isHindi) "🎙  आवाज़ से कमांड दें" else "🎙  Speak a command"
+        screenReadButton.text = if (isHindi) "📖  स्क्रीन रीडर चालू करें" else "📖  Enable screen reading"
         repeatButton.text = if (isHindi) "🔊  आखिरी जानकारी दोहराएँ" else "🔊  Repeat last description"
         readButton.text = if (isHindi) "📝  तस्वीर से टेक्स्ट पढ़ें" else "📝  Read text from an image"
         qrButton.text = if (isHindi) "▦  QR / बारकोड स्कैन" else "▦  Scan QR / barcode"
@@ -604,16 +611,26 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun launchVoiceCommand() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            speak(if (isHindi) "इस फोन में कोई स्पीच रिकग्निशन ऐप उपलब्ध नहीं है। Google ऐप या स्पीच सर्विस अपडेट करें।" else "No speech recognition app is available. Update or install a speech recognition service such as Google.")
+            return
+        }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (isHindi) "hi-IN" else "en-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, if (isHindi) "hi-IN" else "en-IN")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             putExtra(RecognizerIntent.EXTRA_PROMPT, if (isHindi) "कमांड बोलें" else "Say a command")
         }
         try {
             voiceCommand.launch(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            speak(if (isHindi) "वॉइस कमांड ऐप नहीं खुला। Google ऐप में माइक्रोफोन और स्पीच अनुमति चालू करें।" else "The voice command screen could not open. Enable microphone and speech access for your Google app.")
+        } catch (_: SecurityException) {
+            speak(if (isHindi) "माइक्रोफोन की अनुमति नहीं मिली।" else "Microphone permission is missing.")
         } catch (_: Exception) {
-            showMessage(if (isHindi) "आवाज़ पहचान सेवा उपलब्ध नहीं है।" else "Speech recognition service is unavailable.")
+            speak(if (isHindi) "वॉइस कमांड शुरू नहीं हो पाई। दोबारा कोशिश करें।" else "Voice command could not start. Please try again.")
         }
     }
 
@@ -707,6 +724,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     speak(if (isHindi) "कॉन्टैक्ट नहीं खुल पाए।" else "Could not open contacts.")
                 }
             }
+            normalized.contains("google search") || normalized.startsWith("search ") || normalized.contains("गूगल सर्च") || normalized.contains("सर्च करो") -> {
+                val query = normalized.replace("google search", "").replace("search", "")
+                    .replace("गूगल सर्च", "").replace("सर्च करो", "").trim()
+                openGoogleSearch(query)
+            }
+            normalized.contains("screen") && (normalized.contains("read") || normalized.contains("reading")) ||
+                normalized.contains("स्क्रीन") && normalized.contains("पढ़") -> openScreenReaderSettings()
             normalized.contains("settings") || normalized.contains("सेटिंग") -> openSystemScreen(android.provider.Settings.ACTION_SETTINGS)
             normalized.contains("camera") || normalized.contains("कैमरा") -> openSystemScreen(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
             normalized.startsWith("open ") || normalized.contains(" खोलो") || normalized.contains(" खोल दो") || normalized.startsWith("खोलो ") -> {
@@ -809,6 +833,35 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 if (number.length < 6) speak(if (isHindi) "सही नंबर डालें।" else "Enter a valid number.")
                 else { prefs.edit().putString("sos_number", number).apply(); startSos() }
             }.show()
+    }
+
+    private fun openGoogleSearch(query: String) {
+        try {
+            val search = Intent(Intent.ACTION_WEB_SEARCH).apply {
+                if (query.isNotBlank()) putExtra(android.app.SearchManager.QUERY, query)
+            }
+            startActivity(search)
+            speak(if (isHindi) "गूगल सर्च खोल रहे हैं।" else "Opening Google Search.")
+        } catch (_: Exception) {
+            openInstalledApp("google")
+        }
+    }
+
+    private fun openScreenReaderSettings() {
+        val enabled = android.provider.Settings.Secure.getString(
+            contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val component = android.content.ComponentName(this, ScreenReaderService::class.java).flattenToString()
+        if (enabled.contains(component, ignoreCase = true)) {
+            speak(if (isHindi) "स्क्रीन रीडर चालू है। अब दूसरी ऐप खोलें; स्क्रीन का टेक्स्ट अपने-आप पढ़ा जाएगा।" else "Screen reader is enabled. Open another app and its visible text will be read aloud.")
+        } else {
+            speak(if (isHindi) "स्क्रीन रीडर चालू करने के लिए अगली सेटिंग में Access360 Screen Reader चुनें और अनुमति दें।" else "In the next settings screen, select Access360 Screen Reader and allow it.")
+        }
+        try {
+            startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        } catch (_: Exception) {
+            showMessage(if (isHindi) "Accessibility सेटिंग नहीं खुली। फोन की Settings में Accessibility खोलें।" else "Could not open Accessibility settings. Open Accessibility from phone Settings.")
+        }
     }
 
     private fun openSystemScreen(action: String) {
