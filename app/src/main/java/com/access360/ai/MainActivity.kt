@@ -18,6 +18,8 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.app.TimePickerDialog
 import android.content.Context
+import android.database.Cursor
+import android.provider.ContactsContract
 import android.app.AlertDialog
 import android.widget.EditText
 import android.widget.Button
@@ -64,6 +66,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private var isCaptionsRunning = false
     private var pendingCaptionsStart = false
+    private var pendingContactName = ""
+    private var qrScannerEnabled = false
+    private var lastScannedCode = ""
     private val captionHandler = Handler(Looper.getMainLooper())
     private val cameraExecutor = Executors.newSingleThreadExecutor()
     private val processingFrame = AtomicBoolean(false)
@@ -81,6 +86,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (!granted && android.os.Build.VERSION.SDK_INT >= 33) {
             showMessage(if (isHindi) "नोटिफिकेशन अनुमति बंद है; रिमाइंडर सूचना नहीं दिख पाएगी।" else "Notifications are disabled; reminder alerts may not appear.")
         }
+    }
+
+    private val contactsPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) performContactCall(pendingContactName)
+        else speak(if (isHindi) "कॉन्टैक्ट अनुमति नहीं मिली।" else "Contacts permission was denied.")
     }
 
     private val cameraPermission = registerForActivityResult(
@@ -232,8 +244,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         captionsButton = button(if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions") {
             if (isCaptionsRunning) stopLiveCaptions() else startLiveCaptions()
         }
-        val qrButton = button(if (isHindi) "QR / बारकोड पढ़ें" else "Read QR / barcode") {
-            qrPicker.launch("image/*")
+        val qrButton = button(if (isHindi) "लाइव QR / बारकोड स्कैन शुरू करें" else "Start live QR / barcode scan") {
+            qrScannerEnabled = !qrScannerEnabled
+            if (qrScannerEnabled) { lastScannedCode = ""; requestCameraAndStart() }
+            text = if (qrScannerEnabled) { if (isHindi) "लाइव QR स्कैन बंद करें" else "Stop live QR scan" }
+                else { if (isHindi) "लाइव QR / बारकोड स्कैन शुरू करें" else "Start live QR / barcode scan" }
+            speak(if (isHindi) (if (qrScannerEnabled) "लाइव QR स्कैन चालू है।" else "लाइव QR स्कैन बंद है।")
+                else (if (qrScannerEnabled) "Live QR scan is on." else "Live QR scan is off."))
+        }
+        val sosButton = button(if (isHindi) "SOS / इमरजेंसी कॉल" else "SOS / Emergency call") { startSos() }
+        val obstacleButton = button(if (isHindi) "ऑब्स्टेकल अवेयरनेस शुरू करें" else "Start obstacle awareness") {
+            requestCameraAndStart()
+            speak(if (isHindi) "कैमरा दृश्य में संभावित वस्तुओं का वर्णन करेगा। यह दूरी या सुरक्षित रास्ता नहीं बता सकता। सफेद छड़ी का उपयोग जारी रखें।"
+                else "The camera describes possible objects in view. It cannot measure distance or confirm a safe path. Keep using your white cane.")
         }
         val medicationButton = button(if (isHindi) "दवा का रिमाइंडर सेट करें" else "Set medication reminder") {
             if (android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -255,6 +278,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         root.addView(captionsButton)
         root.addView(captionsView)
         root.addView(qrButton)
+        root.addView(obstacleButton)
+        root.addView(sosButton)
         root.addView(medicationButton)
         root.addView(descriptionView)
         scroll.addView(root)
@@ -380,7 +405,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (shouldReadText) lastOcrAt = now
 
         // Run scene labelling continuously and OCR at a slower interval to reduce heat and battery use.
-        val pendingTasks = AtomicInteger(if (shouldReadText) 2 else 1)
+        val shouldScanQr = qrScannerEnabled
+        val pendingTasks = AtomicInteger(1 + (if (shouldReadText) 1 else 0) + (if (shouldScanQr) 1 else 0))
         var recognizer: com.google.mlkit.vision.text.TextRecognizer? = null
         fun finishFrame() {
             if (pendingTasks.decrementAndGet() == 0) {
@@ -424,6 +450,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
             .addOnCompleteListener { finishFrame() }
+
+        if (shouldScanQr) {
+            val scanner = BarcodeScanning.getClient()
+            scanner.process(input).addOnSuccessListener { codes ->
+                val value = codes.firstOrNull()?.rawValue
+                if (!value.isNullOrBlank() && value != lastScannedCode) {
+                    lastScannedCode = value
+                    val message = (if (isHindi) "लाइव QR या बारकोड मिला: " else "Live QR or barcode detected: ") + value
+                    runOnUiThread { latestDescription = message; descriptionView.text = message; speak(message) }
+                }
+            }.addOnCompleteListener { scanner.close(); finishFrame() }
+        }
 
         if (shouldReadText) {
             recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -569,6 +607,25 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 else
                     "You can say: start assistance, stop assistance, repeat, switch to Hindi, switch to English, open settings, open camera, call followed by a phone number, or open an app by name.")
             }
+            (normalized.contains("sos") || normalized.contains("emergency") || normalized.contains("इमरजेंसी") || normalized.contains("आपातकाल")) -> startSos()
+            (normalized.contains("whatsapp") || normalized.contains("व्हाट्सएप")) && numberMatch != null -> {
+                val number = numberMatch.value.replace(Regex("[\\s-]"), "").removePrefix("+")
+                val body = normalized.substringAfter("message", "").ifBlank { normalized.substringAfter("मैसेज", "").ifBlank { normalized.substringAfter("संदेश", "") } }.trim()
+                if (body.isBlank()) speak(if (isHindi) "मैसेज के शब्द भी बोलें।" else "Also say the message text.")
+                else try {
+                    val wa = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/" + number + "?text=" + android.net.Uri.encode(body))).setPackage("com.whatsapp")
+                    startActivity(wa)
+                    speak(if (isHindi) "व्हाट्सएप संदेश खुल गया है। भेजने से पहले जाँचें।" else "WhatsApp message opened. Review it before sending.")
+                } catch (_: Exception) {
+                    val sms = Intent(Intent.ACTION_SENDTO).apply { data = android.net.Uri.parse("smsto:" + number); putExtra("sms_body", body) }
+                    try { startActivity(sms) } catch (_: Exception) { speak("No messaging app found.") }
+                }
+            }
+            (normalized.contains("call") || normalized.contains("फोन") || normalized.contains("कॉल")) && numberMatch == null -> {
+                val contact = normalized.replace("call", "").replace("फोन करो", "").replace("कॉल करो", "").replace("को कॉल", "").replace("को फोन", "").replace("कॉल", "").replace("फोन", "").trim()
+                if (contact.isNotBlank()) callContactByName(contact)
+                else speak(if (isHindi) "किस कॉन्टैक्ट को कॉल करना है, नाम बोलें।" else "Say the contact name you want to call.")
+            }
             (normalized.contains("call") || normalized.contains("फोन") || normalized.contains("कॉल")) && numberMatch != null -> {
                 val number = numberMatch.value.replace(Regex("[\\s-]"), "")
                 try {
@@ -622,7 +679,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             normalized.contains("repeat") || normalized.contains("दोहर") -> {
                 if (latestDescription.isNotBlank()) speak(latestDescription)
             }
-            normalized.contains("qr") || normalized.contains("क्यूआर") || normalized.contains("बारकोड") -> qrPicker.launch("image/*")
+            normalized.contains("qr") || normalized.contains("क्यूआर") || normalized.contains("बारकोड") -> {
+                qrScannerEnabled = !qrScannerEnabled
+                if (qrScannerEnabled) requestCameraAndStart()
+                speak(if (isHindi) (if (qrScannerEnabled) "लाइव QR स्कैन चालू है।" else "लाइव QR स्कैन बंद है।") else (if (qrScannerEnabled) "Live QR scan is on." else "Live QR scan is off."))
+            }
+            (normalized.contains("whatsapp") || normalized.contains("व्हाट्सएप")) -> speak(if (isHindi) "व्हाट्सएप, नंबर, मैसेज, फिर संदेश के शब्द बोलें।" else "Say WhatsApp, the number, message, then the message text.")
             normalized.contains("caption") || normalized.contains("कैप्शन") || normalized.contains("लाइव लिख") -> {
                 if (isCaptionsRunning) stopLiveCaptions() else startLiveCaptions()
             }
@@ -639,6 +701,53 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             else -> speak(if (isHindi) "कमांड समझ नहीं आई। मदद बोलकर कमांड की सूची सुनें।" else "I did not understand. Say help to hear supported commands.")
         }
+    }
+
+    private fun callContactByName(name: String) {
+        pendingContactName = name.trim()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+            contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+        else performContactCall(pendingContactName)
+    }
+
+    private fun performContactCall(name: String) {
+        if (name.isBlank()) return
+        var cursor: Cursor? = null
+        try {
+            cursor = contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?", arrayOf("%" + name + "%"),
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC")
+            if (cursor == null || !cursor.moveToFirst()) { speak(if (isHindi) name + " नाम का कॉन्टैक्ट नहीं मिला।" else "No contact found: " + name); return }
+            val ni = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            val di = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+            val number = if (ni >= 0) cursor.getString(ni) else null
+            val display = if (di >= 0) cursor.getString(di) else name
+            if (number.isNullOrBlank()) { speak(if (isHindi) "नंबर उपलब्ध नहीं है।" else "No phone number available."); return }
+            startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + number)))
+            speak(if (isHindi) display + " का नंबर डायलर में खुल गया है। जाँचकर कॉल दबाएँ।" else display + " is in the dialer. Check and press call.")
+        } catch (_: Exception) { speak(if (isHindi) "कॉन्टैक्ट नहीं खोला जा सका।" else "Could not open contact.") }
+        finally { cursor?.close() }
+    }
+
+    private fun startSos() {
+        val prefs = getSharedPreferences("access360_settings", MODE_PRIVATE)
+        val saved = prefs.getString("sos_number", null)
+        if (!saved.isNullOrBlank()) {
+            try { startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + saved)))
+                speak(if (isHindi) "SOS कॉन्टैक्ट डायलर में खुल गया है। कॉल की पुष्टि करें।" else "SOS contact opened in dialer. Confirm the call.") }
+            catch (_: Exception) { speak(if (isHindi) "डायलर नहीं खुला।" else "Could not open dialer.") }
+            return
+        }
+        val input = EditText(this).apply { hint = if (isHindi) "इमरजेंसी कॉन्टैक्ट नंबर" else "Emergency contact number"; inputType = android.text.InputType.TYPE_CLASS_PHONE }
+        AlertDialog.Builder(this).setTitle(if (isHindi) "SOS नंबर सेट करें" else "Set SOS number")
+            .setMessage(if (isHindi) "भरोसेमंद व्यक्ति का नंबर सेव करें।" else "Save a trusted person's number.")
+            .setView(input).setNegativeButton(if (isHindi) "रद्द करें" else "Cancel", null)
+            .setPositiveButton(if (isHindi) "सेव और डायलर खोलें" else "Save and open dialer") { _, _ ->
+                val number = input.text.toString().trim()
+                if (number.length < 6) speak(if (isHindi) "सही नंबर डालें।" else "Enter a valid number.")
+                else { prefs.edit().putString("sos_number", number).apply(); startSos() }
+            }.show()
     }
 
     private fun openSystemScreen(action: String) {
