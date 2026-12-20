@@ -37,8 +37,8 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.label.ImageLabeling
-import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
+import com.google.mlkit.vision.objects.ObjectDetection
+import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val cameraExecutor = Executors.newSingleThreadExecutor()
     private val processingFrame = AtomicBoolean(false)
     private lateinit var previewView: PreviewView
+    private lateinit var mainScrollView: ScrollView
     private lateinit var statusView: TextView
     private lateinit var descriptionView: TextView
     private lateinit var startButton: Button
@@ -176,6 +177,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun buildScreen() {
         val scroll = ScrollView(this)
+        mainScrollView = scroll
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(20, 22, 20, 24)
@@ -397,49 +399,38 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
 
         val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
-        val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+        val detectorOptions = ObjectDetectorOptions.Builder().setDetectorMode(ObjectDetectorOptions.STREAM_MODE).enableClassification().build()
+        val detector = ObjectDetection.getClient(detectorOptions)
         val now = SystemClock.elapsedRealtime()
         val shouldReadText = now - lastOcrAt >= 2800L
         if (shouldReadText) lastOcrAt = now
-
-        // Run scene labelling continuously and OCR at a slower interval to reduce heat and battery use.
         val shouldScanQr = qrScannerEnabled
         val pendingTasks = AtomicInteger(1 + (if (shouldReadText) 1 else 0) + (if (shouldScanQr) 1 else 0))
         var recognizer: com.google.mlkit.vision.text.TextRecognizer? = null
         fun finishFrame() {
             if (pendingTasks.decrementAndGet() == 0) {
-                labeler.close()
+                detector.close()
                 recognizer?.close()
                 proxy.close()
                 processingFrame.set(false)
             }
         }
-
-        labeler.process(input)
-            .addOnSuccessListener { labels ->
-                val best = labels
-                    .filter { it.confidence >= 0.70f }
-                    .maxByOrNull { it.confidence }
-                if (best != null) {
-                    val nowMs = System.currentTimeMillis()
-                    val label = best.text
-                    if (label != lastSpokenLabel || nowMs - lastSpokenAt > 8000L) {
-                        lastSpokenLabel = label
-                        lastSpokenAt = nowMs
-                        val position = if (isHindi) "कैमरे के दृश्य में" else "in the camera view"
-                        val description = if (isHindi)
-                            "संभावित वस्तु या रुकावट: ${label}। ${position}। दूरी और सुरक्षित रास्ते की पुष्टि नहीं हो सकती।"
-                        else
-                            "Possible object or obstacle: ${label}, ${position}. Distance and path safety are not verified."
-                        runOnUiThread {
-                            latestDescription = description
-                            descriptionView.text = description
-                            if (isAssistanceRunning) speak(description)
-                        }
-                    }
+        detector.process(input).addOnSuccessListener { objects ->
+            val item = objects.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
+            if (item != null) {
+                val label = item.labels.maxByOrNull { it.confidence }?.let { if (it.confidence >= 0.55f) it.text else null } ?: if (isHindi) "वस्तु" else "object"
+                val x = item.boundingBox.centerX()
+                val zone = if (x < proxy.width / 3f) { if (isHindi) "बाईं ओर" else "left side" } else if (x > proxy.width * 2f / 3f) { if (isHindi) "दाईं ओर" else "right side" } else { if (isHindi) "बीच में" else "centre" }
+                val key = label + "_" + zone
+                val nowMs = System.currentTimeMillis()
+                if (key != lastSpokenLabel || nowMs - lastSpokenAt > 6500L) {
+                    lastSpokenLabel = key
+                    lastSpokenAt = nowMs
+                    val description = if (isHindi) "कैमरे की छवि में ${zone} एक ${label} दिख रही है। इसकी दूरी या रास्ते की सुरक्षा पता नहीं है।" else "A ${label} appears on the ${zone} of the camera image. Its distance and path safety are unknown."
+                    runOnUiThread { latestDescription = description; descriptionView.text = description; if (isAssistanceRunning) speak(description) }
                 }
             }
-            .addOnCompleteListener { finishFrame() }
+        }.addOnCompleteListener { finishFrame() }
 
         if (shouldScanQr) {
             val scanner = BarcodeScanning.getClient()
@@ -673,6 +664,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             normalized.contains("stop") || normalized.contains("बंद") -> stopLiveCamera()
             normalized.contains("start") || normalized.contains("शुरू") -> requestCameraAndStart()
+            normalized.contains("scroll down") || normalized.contains("नीचे स्क्रॉल") || normalized.contains("नीचे करो") -> {
+                mainScrollView.smoothScrollBy(0, (mainScrollView.height * 0.75f).toInt().coerceAtLeast(300))
+                speak(if (isHindi) "नीचे स्क्रॉल कर दिया।" else "Scrolled down.")
+            }
+            normalized.contains("scroll up") || normalized.contains("ऊपर स्क्रॉल") || normalized.contains("ऊपर करो") -> {
+                mainScrollView.smoothScrollBy(0, -(mainScrollView.height * 0.75f).toInt().coerceAtLeast(300))
+                speak(if (isHindi) "ऊपर स्क्रॉल कर दिया।" else "Scrolled up.")
+            }
+            normalized.contains("scroll to top") || normalized.contains("सबसे ऊपर") || normalized.contains("शुरुआत पर जाओ") -> {
+                mainScrollView.smoothScrollTo(0, 0)
+                speak(if (isHindi) "पेज की शुरुआत पर आ गए।" else "Moved to the top.")
+            }
+            normalized.contains("scroll to bottom") || normalized.contains("सबसे नीचे") || normalized.contains("अंत में जाओ") -> {
+                mainScrollView.post { mainScrollView.fullScroll(View.FOCUS_DOWN) }
+                speak(if (isHindi) "पेज के अंत में आ गए।" else "Moved to the bottom.")
+            }
             normalized.contains("repeat") || normalized.contains("दोहर") -> {
                 if (latestDescription.isNotBlank()) speak(latestDescription)
             }
