@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private lateinit var voiceButton: Button
     private lateinit var sosButton: Button
     private lateinit var medicationButton: Button
+    private lateinit var wakeButton: Button
     private lateinit var captionsView: TextView
     private var captionReceiverRegistered = false
     private val captionReceiver = object : android.content.BroadcastReceiver() {
@@ -131,6 +132,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             pendingCaptionsStart = false
             showMessage(if (isHindi) "माइक्रोफोन अनुमति नहीं मिली।" else "Microphone permission was denied.")
         }
+    }
+
+    private val wakeMicPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startHeyAccessListener()
+        else speak(if (isHindi) "Hey Access के लिए माइक्रोफोन अनुमति जरूरी है।" else "Microphone permission is required for Hey Access.")
     }
 
     private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -193,6 +199,31 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         tts = TextToSpeech(this, this)
         buildScreen()
+        if (intent?.getBooleanExtra(WakeWordService.EXTRA_WAKE_DETECTED, false) == true) {
+            captionHandler.postDelayed({ speak(if (isHindi) "हाँ जी, बताइए क्या करना है?" else "Yes, I'm listening. What would you like me to do?"); listenForCommand() }, 650)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_DETECTED, false)) {
+            captionHandler.postDelayed({ speak(if (isHindi) "हाँ जी, बताइए क्या करना है?" else "Yes, I'm listening. What would you like me to do?"); listenForCommand() }, 350)
+        }
+    }
+
+    private fun startHeyAccessListener() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            wakeMicPermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        try {
+            val serviceIntent = Intent(this, WakeWordService::class.java)
+            ContextCompat.startForegroundService(this, serviceIntent)
+            speak(if (isHindi) "Hey Access चालू है। स्क्रीन चालू रखें और Hey Access बोलें।" else "Hey Access is active. Keep the screen on and say Hey Access.")
+        } catch (_: Exception) {
+            speak(if (isHindi) "Hey Access शुरू नहीं हो पाया।" else "Could not start Hey Access.")
+        }
     }
 
     private fun buildScreen() {
@@ -293,7 +324,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 else (if (qrScannerEnabled) "Live QR scan is on." else "Live QR scan is off."))
         }
         voiceButton = button(if (isHindi) "🗣  आवाज़ सेटिंग" else "🗣  Voice settings") { chooseMaleVoice(true) }
-        sosButton = button(if (isHindi) "🆘  SOS / इमरजेंसी कॉन्टैक्ट" else "🆘  SOS / Emergency contact") { startSos() }.apply {
+        wakeButton = button(if (isHindi) "🎧  Hey Access चालू करें" else "🎧  Start Hey Access") { startHeyAccessListener() }.apply {\n            background = rounded(0xFFDDEFEA.toInt(), 16)\n            setTextColor(0xFF164B3B.toInt())\n        }\n        sosButton = button(if (isHindi) "🆘  SOS / इमरजेंसी कॉन्टैक्ट" else "🆘  SOS / Emergency contact") { startSos() }.apply {
             background = rounded(0xFF9F2D36.toInt(), 16)
             setTextColor(0xFFFFFFFF.toInt())
         }
@@ -302,7 +333,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             listOf(commandButton, screenReadButton),
             listOf(readButton, qrButton),
             listOf(repeatButton, voiceButton),
-            listOf(sosButton)
+            listOf(wakeButton, sosButton)
         )
         val tileColors = listOf(
             0xFFE7F3F5.toInt(), 0xFFEAF0FB.toInt(),
