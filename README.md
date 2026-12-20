@@ -71,3 +71,12 @@ The live captions are on-demand and require the microphone permission plus a com
 - Camera awareness uses ML Kit object detection and reports a detected object's approximate left/centre/right position within the camera image. This is not depth sensing, distance estimation, guaranteed obstacle detection, or safe-route guidance. It may miss objects or misclassify them.
 - Contact-name lookup continues to require Contacts permission and opens the system dialler for user confirmation.
 - Background camera operation is not enabled. Camera-based guidance stops when the app leaves the foreground.
+
+
+## UI, voice and camera-monitoring refresh
+
+- The main screen now uses larger, high-contrast controls, clear sections, larger live captions and a dedicated rear-camera preview area.
+- The primary "Start live assistance" action starts the rear camera and runs the available on-device object detector automatically; there is no separate obstacle-awareness button.
+- After the user has explicitly started monitoring once, the app remembers that opt-in and attempts to resume monitoring when the app returns to the foreground. Android pauses camera use while the app is backgrounded; it does not secretly keep the camera running.
+- Voice output attempts to select an installed male TTS voice for the selected language when the Android speech engine exposes one. If no male voice is available, the phone's default voice is used. ChatGPT's proprietary voice is not bundled.
+- This remains an early assistive prototype. ML Kit's general object detector is not a dedicated pedestrian obstacle/depth model; it can miss hazards and cannot measure distance, detect all floor-level obstacles, or certify a safe route. Do not use it as a replacement for a white cane, guide dog or mobility support.
