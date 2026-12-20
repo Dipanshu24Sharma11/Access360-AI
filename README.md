@@ -62,3 +62,12 @@ Voice commands use Android speech recognition and are not always-listening. The 
 ## Current build scope and limitations
 
 The live captions are on-demand and require the microphone permission plus a compatible Android speech-recognition service; they are not guaranteed to work offline. SMS and calls are prepared in the Android system apps and require the user to review and confirm. Live QR/barcode scanning, contact-name dialing, a limited WhatsApp message handoff, and SOS dialer workflow have been added to the source but still require automated build and real-device verification. Obstacle awareness is only generic object/scene labelling and is not reliable obstacle detection. Doorbell/siren/alarm classification and full hands-free control inside arbitrary apps are not implemented. Captions remain on-demand and depend on Android speech recognition. Medication reminders are basic daily notifications and may be delayed by Android battery policies; they do not verify that a medicine was taken. Do not use the app as a safety monitor or mobility/navigation replacement.
+
+
+## Latest accessibility updates
+
+- Voice commands now support in-app scrolling: scroll up/down and jump to the top/bottom. Commands are started by the user; this is not a wake-word always-listening assistant or full system-wide Samsung Voice Assistant replacement.
+- Live captions run in a user-started Android microphone foreground service with a persistent notification. The user can stop captions from the notification or app. The device speech-recognition provider may require internet, may not support Hindi/English equally, and Android battery/privacy policies can interrupt service operation. Audio is transcribed in memory; the app does not save audio recordings.
+- Camera awareness uses ML Kit object detection and reports a detected object's approximate left/centre/right position within the camera image. This is not depth sensing, distance estimation, guaranteed obstacle detection, or safe-route guidance. It may miss objects or misclassify them.
+- Contact-name lookup continues to require Contacts permission and opens the system dialler for user confirmation.
+- Background camera operation is not enabled. Camera-based guidance stops when the app leaves the foreground.
