@@ -194,6 +194,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         } else {
             speak(if (isHindi) "आवाज़ साफ़ नहीं मिली। माइक्रोफोन अनुमति और इंटरनेट या स्पीच सेवा जाँचें, फिर दोबारा कोशिश करें।" else "I couldn't hear a clear command. Check microphone permission and your speech service or internet, then try again.")
         }
+        ensureWakeListeningAfterCommand()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -215,6 +216,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             source?.getBooleanExtra(Access360VoiceInteractionService.EXTRA_ACCESS_WAKE, false) == true
         val assistantInvoked = source?.getBooleanExtra(EXTRA_START_VOICE_COMMAND, false) == true
         if (wakeTriggered || assistantInvoked) {
+            pauseHeyAccessForCommand()
             source?.removeExtra(HeyAccessService.EXTRA_WAKE_TRIGGERED)
             source?.removeExtra(Access360VoiceInteractionService.EXTRA_ACCESS_WAKE)
             source?.removeExtra(EXTRA_START_VOICE_COMMAND)
@@ -712,7 +714,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun launchVoiceCommand() {
+        pauseHeyAccessForCommand()
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            ensureWakeListeningAfterCommand()
             speak(if (isHindi) "इस फोन में कोई स्पीच रिकग्निशन ऐप उपलब्ध नहीं है। Google ऐप या स्पीच सर्विस अपडेट करें।" else "No speech recognition app is available. Update or install a speech recognition service such as Google.")
             return
         }
@@ -728,14 +732,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             voiceCommand.launch(intent)
         } catch (_: android.content.ActivityNotFoundException) {
             speak(if (isHindi) "वॉइस कमांड ऐप नहीं खुला। Google ऐप में माइक्रोफोन और स्पीच अनुमति चालू करें।" else "The voice command screen could not open. Enable microphone and speech access for your Google app.")
+            ensureWakeListeningAfterCommand()
         } catch (_: SecurityException) {
             speak(if (isHindi) "माइक्रोफोन की अनुमति नहीं मिली।" else "Microphone permission is missing.")
+            ensureWakeListeningAfterCommand()
         } catch (_: Exception) {
             speak(if (isHindi) "वॉइस कमांड शुरू नहीं हो पाई। दोबारा कोशिश करें।" else "Voice command could not start. Please try again.")
+            ensureWakeListeningAfterCommand()
         }
     }
 
     private fun startLiveCaptions() {
+        pauseHeyAccessForCommand()
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { speak(if (isHindi) "इस फोन पर स्पीच रिकग्निशन उपलब्ध नहीं है।" else "Speech recognition is unavailable on this phone."); return }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { pendingCaptionsStart = true; microphonePermission.launch(Manifest.permission.RECORD_AUDIO); return }
         try {
@@ -752,7 +760,27 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         isCaptionsRunning = false
         captionsButton.text = if (isHindi) "लाइव कैप्शन शुरू करें" else "Start live captions"
         statusView.text = if (isHindi) "कैप्शन बंद हैं" else "Captions are off"
+        ensureWakeListeningAfterCommand()
     }
+
+    private fun pauseHeyAccessForCommand() {
+        if (HeyAccessService.isRunning) {
+            stopService(Intent(this, HeyAccessService::class.java))
+            if (::wakeButton.isInitialized) wakeButton.text = if (isHindi) "🎧  Hey Access चालू करें" else "🎧  Enable Hey Access"
+        }
+    }
+
+    private fun ensureWakeListeningAfterCommand() {
+        captionHandler.postDelayed({
+            val enabled = getSharedPreferences("access360_settings", MODE_PRIVATE).getBoolean("hey_access_enabled", false)
+            if (enabled && !isCaptionsRunning && !isFinishing && !isDestroyed &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+                !HeyAccessService.isRunning) {
+                startHeyAccess()
+            }
+        }, 1500L)
+    }
+
     private fun startHeyAccess() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             speak(if (isHindi) "स्पीच सेवा उपलब्ध नहीं है।" else "Speech recognition service is unavailable.")
