@@ -17,6 +17,7 @@ import android.view.WindowManager
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.app.TimePickerDialog
+import android.app.role.RoleManager
 import android.content.Context
 import android.database.Cursor
 import android.provider.ContactsContract
@@ -54,6 +55,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * guide dog, human assistance, or established mobility training.
  */
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
+    companion object { const val EXTRA_START_VOICE_COMMAND = "com.access360.ai.START_VOICE_COMMAND" }
     private var tts: TextToSpeech? = null
     private var cameraProvider: ProcessCameraProvider? = null
     private var isAssistanceRunning = false
@@ -69,6 +71,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var pendingCaptionsStart = false
     private var pendingWakeStart = false
     private lateinit var wakeButton: Button
+    private lateinit var assistantButton: Button
     private var pendingContactName = ""
     private var qrScannerEnabled = false
     private var lastScannedCode = ""
@@ -208,11 +211,35 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleWakeIntent(source: Intent?) {
-        if (source?.getBooleanExtra(HeyAccessService.EXTRA_WAKE_TRIGGERED, false) == true) {
-            source.removeExtra(HeyAccessService.EXTRA_WAKE_TRIGGERED)
+        val wakeTriggered = source?.getBooleanExtra(HeyAccessService.EXTRA_WAKE_TRIGGERED, false) == true ||
+            source?.getBooleanExtra(Access360VoiceInteractionService.EXTRA_ACCESS_WAKE, false) == true
+        val assistantInvoked = source?.getBooleanExtra(EXTRA_START_VOICE_COMMAND, false) == true
+        if (wakeTriggered || assistantInvoked) {
+            source?.removeExtra(HeyAccessService.EXTRA_WAKE_TRIGGERED)
+            source?.removeExtra(Access360VoiceInteractionService.EXTRA_ACCESS_WAKE)
+            source?.removeExtra(EXTRA_START_VOICE_COMMAND)
             Handler(Looper.getMainLooper()).postDelayed({
                 if (!isFinishing && !isDestroyed) listenForCommand()
-            }, 900)
+            }, 1000)
+        }
+    }
+
+    private fun requestDefaultAssistant() {
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            val roleManager = getSystemService(RoleManager::class.java)
+            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+                if (roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+                    speak(if (isHindi) "Access360 पहले से डिफॉल्ट असिस्टेंट है।" else "Access360 is already your default assistant.")
+                } else {
+                    startActivityForResult(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT), 3609)
+                }
+                return
+            }
+        }
+        try {
+            startActivity(Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS))
+        } catch (_: Exception) {
+            speak(if (isHindi) "डिफॉल्ट असिस्टेंट सेटिंग नहीं खुली।" else "Default assistant settings could not be opened.")
         }
     }
 
@@ -322,6 +349,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 } else startHeyAccess()
             }
         }
+        assistantButton = button(if (isHindi) "⭐  Default Assistant सेट करें" else "⭐  Set as default assistant") {
+            requestDefaultAssistant()
+        }
         sosButton = button(if (isHindi) "🆘  SOS / इमरजेंसी कॉन्टैक्ट" else "🆘  SOS / Emergency contact") { startSos() }.apply {
             background = rounded(0xFF9F2D36.toInt(), 16)
             setTextColor(0xFFFFFFFF.toInt())
@@ -332,6 +362,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             listOf(readButton, qrButton),
             listOf(repeatButton, voiceButton),
             listOf(wakeButton),
+            listOf(assistantButton),
             listOf(sosButton)
         )
         val tileColors = listOf(
