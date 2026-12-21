@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="description" content="Access 360 AI — free browser-based voice, OCR and live-caption accessibility prototype.">
+  <title>Access 360 AI</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <p class="eyebrow">ACCESSIBILITY • FREE WEB PROTOTYPE</p>
+      <h1>Access 360 <span>AI</span></h1>
+      <p class="subtitle">Voice commands, camera text reading and live captions — right in your browser.</p>
+    </header>
+
+    <section class="card" aria-labelledby="voiceHeading">
+      <div class="section-heading">
+        <div><p class="eyebrow">VOICE + CAPTIONS</p><h2 id="voiceHeading">Voice assistant</h2></div>
+        <span id="statusBadge" class="badge" role="status">Ready</span>
+      </div>
+      <p class="muted">Start listening, then say “Hey Access”. This works while this page is open and listening; it is not an always-on background wake-word service.</p>
+      <div class="controls">
+        <button id="startBtn" type="button">Start voice &amp; captions</button>
+        <button id="stopBtn" class="button-secondary" type="button">Stop listening</button>
+      </div>
+      <div id="liveCaption" class="caption-box" aria-live="polite" aria-atomic="true">Live captions will appear here.</div>
+    </section>
+
+    <div class="grid">
+      <section class="card" aria-labelledby="cameraHeading">
+        <p class="eyebrow">CAMERA OCR</p>
+        <h2 id="cameraHeading">Read printed text</h2>
+        <video id="video" autoplay playsinline muted aria-label="Live camera preview"></video>
+        <canvas id="canvas" hidden></canvas>
+        <div class="controls">
+          <button id="camBtn" class="button-secondary" type="button">Start camera</button>
+          <button id="readCamBtn" type="button">Read text</button>
+        </div>
+        <p id="ocrProgress" class="muted" role="status">Choose Start camera, allow access, then press Read text.</p>
+        <div id="camSummary" class="result" aria-live="polite">Recognized text will appear here.</div>
+      </section>
+
+      <section class="card" aria-labelledby="actionsHeading">
+        <p class="eyebrow">QUICK ACTIONS</p>
+        <h2 id="actionsHeading">Call &amp; WhatsApp</h2>
+        <label for="phoneNumber">Phone number (include country code, digits only)</label>
+        <input id="phoneNumber" type="tel" inputmode="tel" autocomplete="tel" placeholder="e.g. 919876543210">
+        <label for="messageText">WhatsApp message</label>
+        <textarea id="messageText" rows="3">नमस्ते, मुझे सहायता चाहिए।</textarea>
+        <div class="controls">
+          <button id="callBtn" class="button-secondary" type="button">Open phone call</button>
+          <button id="waBtn" class="button-secondary" type="button">Open WhatsApp</button>
+        </div>
+        <p class="muted small">These buttons open your device’s phone or WhatsApp app. They do not place a call or send a message automatically.</p>
+        <h3>Activity</h3>
+        <div id="logBox" class="log" role="log" aria-live="polite"></div>
+      </section>
+    </div>
+    <footer>Free browser prototype • Camera and microphone permissions are controlled by your browser.</footer>
+  </main>
+</body>
+</html>
