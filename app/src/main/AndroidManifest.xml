@@ -34,6 +34,26 @@
         <service android:name=".LiveCaptionService" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name=".HeyAccessService" android:exported="false" android:foregroundServiceType="microphone" />
         <service
+            android:name=".Access360VoiceInteractionService"
+            android:label="Access360 AI"
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/access360_voice_interaction" />
+        </service>
+        <service
+            android:name=".Access360VoiceInteractionSessionService"
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionSessionService" />
+            </intent-filter>
+        </service>
+        <service
             android:name=".ScreenReaderService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true"
