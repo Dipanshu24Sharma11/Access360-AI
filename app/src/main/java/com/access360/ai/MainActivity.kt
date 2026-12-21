@@ -745,6 +745,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun handleVoiceCommand(command: String) {
         val cleanedCommand = command.lowercase(Locale.ROOT).trim()
+            // Remove the wake phrase before routing the actual command.
+            .replace(Regex("^(hey[, ]+access|hey\\s+access|हे\\s*एक्सेस|है\\s*एक्सेस)[,\\s:!-]*"), "")
             .replace(Regex("^(hey\\s+)?(access\\s*360|access360|एक्सेस\\s*360|एक्सेस\\s*थ्री\\s*सिक्स्टी)[,\\s:!-]*"), "")
             .trim()
         val normalized = cleanedCommand.map { ch ->
